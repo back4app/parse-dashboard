@@ -19,16 +19,33 @@ const CUSTOM = '__custom__';
 // Wait for the user to stop typing the key before asking the provider.
 const KEY_DEBOUNCE_MS = 600;
 
+// Daily free credits on the Back4App balance (shared with the V5 agent). The
+// server is the source of truth (daily_free_limit); this is only the copy.
+export const DAILY_FREE_CREDITS = 10;
+
+// What the agent may do to the app. The server enforces it on every call; the
+// owner can switch it later from the panel. Read-only is preselected so
+// enabling writes is always a conscious choice.
+export const PERMISSION_MODES = {
+  READ_ONLY: 'READ_ONLY',
+  READ_WRITE: 'READ_WRITE',
+};
+
 /**
- * Agent creation dialog. An agent uses a SINGLE LLM provider (OpenAI OR
- * Anthropic) AND a single model, both FIXED for its life (1 agent : 1 app, no
- * in-place reconfigure — switching means a new container = a new agent). Two modes:
+ * Agent creation dialog. Two ways to pay for the agent's LLM, FIXED for its
+ * life (1 agent : 1 app, no in-place reconfigure — switching means a new agent):
+ *   - 'credits' (default): runs on Back4App's models and spends the account's
+ *     credits — the same balance as the V5 agent, with DAILY_FREE_CREDITS free
+ *     credits per day. Nothing to fill in.
+ *   - 'byok': the client's own key. A SINGLE LLM provider (OpenAI OR Anthropic)
+ *     AND a single model. Key AND model are REQUIRED; no credits are spent.
+ * Two modes:
  *   - 'create': no agent exists yet.
  *   - 'new':    replace the current agent — destructive, warns the conversation
- *               is lost forever. This is the only way to switch provider/key/model.
- * The key is sent to the back4app2 API (stored encrypted, injected into the
- * container) and never shown back. Key AND model are REQUIRED — the agent always
- * runs on the client's own key and their chosen model (no platform fallback).
+ *               is lost forever. This is the only way to switch credits/key/model.
+ * Access (both modes): READ_ONLY (default) or READ_WRITE — see PERMISSION_MODES.
+ * A key is sent to the back4app2 API (stored encrypted, injected into the
+ * container) and never shown back.
  *
  * The model list is asked of the provider with the key being typed (straight
  * from the browser to OpenAI/Anthropic, nowhere else), so it shows the newest
@@ -39,6 +56,8 @@ export default class AgentKeyDialog extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
+      billing: 'credits', // 'credits' | 'byok'
+      permissionMode: PERMISSION_MODES.READ_ONLY,
       provider: 'openai',
       apiKey: '',
       model: '',
@@ -60,7 +79,7 @@ export default class AgentKeyDialog extends React.Component {
   componentDidUpdate(prevProps) {
     if (!prevProps.open && this.props.open) {
       this.cancelModelsRequest();
-      this.setState({ provider: 'openai', apiKey: '', customModel: '' }, () =>
+      this.setState({ billing: 'credits', permissionMode: PERMISSION_MODES.READ_ONLY, provider: 'openai', apiKey: '', customModel: '' }, () =>
         this.loadPlatformModels('openai')
       );
     }
@@ -155,33 +174,82 @@ export default class AgentKeyDialog extends React.Component {
 
   render() {
     const isNew = this.props.mode === 'new';
-    const { provider, apiKey, model, customModel, models } = this.state;
+    const { billing, permissionMode, provider, apiKey, model, customModel, models } = this.state;
+    const isReadOnly = permissionMode === PERMISSION_MODES.READ_ONLY;
+    const isByok = billing === 'byok';
     const isOpenai = provider === 'openai';
     const isCustom = model === CUSTOM;
     const effectiveModel = (isCustom ? customModel : model).trim();
-    // Send only the chosen provider's key; the other is explicitly empty so the
-    // agent runs on a single provider (no accidental platform fallback).
-    const creds = {
-      openaiApiKey: isOpenai ? apiKey.trim() : '',
-      anthropicApiKey: isOpenai ? '' : apiKey.trim(),
-      model: effectiveModel,
-    };
+    // Credits: no key at all → the agent runs on Back4App's models and spends
+    // credits. BYOK: send only the chosen provider's key; the other is
+    // explicitly empty so the agent runs on a single provider.
+    const creds = isByok
+      ? {
+        openaiApiKey: isOpenai ? apiKey.trim() : '',
+        anthropicApiKey: isOpenai ? '' : apiKey.trim(),
+        model: effectiveModel,
+        permissionMode,
+      }
+      : { managed: true, permissionMode };
+    const subtitle = isByok
+      ? 'Choose a provider, model and enter your own API key — stored encrypted, never shown again.'
+      : `Runs on Back4App's models using your credits — ${DAILY_FREE_CREDITS} free credits every day.`;
     return (
       <B4aFormModal
         title={isNew ? 'Start a new Backend Agent' : 'Create Backend Agent'}
         subtitle={
           isNew
-            ? 'Permanently deletes this agent and its conversation. Choose a provider, model and API key — stored encrypted, never shown again.'
-            : 'Choose a provider, model and enter your own API key — stored encrypted, never shown again.'
+            ? `Permanently deletes this agent and its conversation. ${subtitle}`
+            : subtitle
         }
         open={this.props.open}
         submitText={isNew ? 'Delete & create' : 'Create agent'}
         inProgressText={isNew ? 'Recreating…' : 'Creating…'}
-        enabled={apiKey.trim() !== '' && effectiveModel !== ''}
+        enabled={!isByok || (apiKey.trim() !== '' && effectiveModel !== '')}
         clearFields={this.clearFields}
         onClose={this.props.onClose}
         onSubmit={() => Promise.resolve(this.props.onConfirm(creds))}
       >
+        <Field
+          label={
+            <Label
+              text="Billing"
+              description={isByok
+                ? 'Your own OpenAI or Anthropic key pays for the agent. No credits are used.'
+                : `Uses your Back4App credits: ${DAILY_FREE_CREDITS} free credits per day, reset daily at 00:00 UTC.`}
+            />
+          }
+          input={
+            <Dropdown value={billing} onChange={value => this.setState({ billing: value })}>
+              <Option value="credits">Back4App credits</Option>
+              <Option value="byok">My own API key</Option>
+            </Dropdown>
+          }
+        />
+        <Field
+          label={
+            <Label
+              text="Access"
+              description={isReadOnly
+                ? 'Safe for production: the agent can read data, schema, Cloud Code and logs, but cannot change anything.'
+                : 'The agent can also create, update and delete data and deploy Cloud Code — it asks you to confirm each change.'}
+            />
+          }
+          input={
+            <Dropdown value={permissionMode} onChange={value => this.setState({ permissionMode: value })}>
+              <Option value={PERMISSION_MODES.READ_ONLY}>Read only</Option>
+              <Option value={PERMISSION_MODES.READ_WRITE}>Read &amp; write</Option>
+            </Dropdown>
+          }
+        />
+        {isByok ? this.renderByokFields({ apiKey, model, customModel, models, isOpenai, isCustom }) : null}
+      </B4aFormModal>
+    );
+  }
+
+  renderByokFields({ apiKey, model, customModel, models, isOpenai, isCustom }) {
+    return (
+      <>
         <Field
           label={
             <Label
@@ -190,7 +258,7 @@ export default class AgentKeyDialog extends React.Component {
             />
           }
           input={
-            <Dropdown value={provider} onChange={this.onProviderChange}>
+            <Dropdown value={this.state.provider} onChange={this.onProviderChange}>
               <Option value="openai">OpenAI</Option>
               <Option value="anthropic">Anthropic</Option>
             </Dropdown>
@@ -244,7 +312,7 @@ export default class AgentKeyDialog extends React.Component {
             />
           }
         />
-      </B4aFormModal>
+      </>
     );
   }
 }
