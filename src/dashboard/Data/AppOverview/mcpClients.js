@@ -56,7 +56,8 @@ export const MCP_CLIENTS = [
     name: 'Claude Code',
     group: 'cli',
     command: accountKey =>
-      `claude mcp add --scope user --transport stdio --env ${MCP_ACCOUNT_KEY_ENV}=${accountKey} ${MCP_SERVER_NAME} -- ${shellCommand()}`,
+      // --env takes several values: an option has to stand between it and the server's name.
+      `claude mcp add --scope user --env ${MCP_ACCOUNT_KEY_ENV}=${accountKey} --transport stdio ${MCP_SERVER_NAME} -- ${shellCommand()}`,
     file: jsonFile('In the root of your project', '.mcp.json'),
     verify: 'Run /mcp inside Claude Code.',
   },
