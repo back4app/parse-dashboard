@@ -151,8 +151,9 @@ export const MCP_CLIENTS = [
     verify: 'Run /mcp inside Droid.',
   },
   {
+    // Cursor became Grok Build (xAI) on 2026-11-30; its paths and links still say cursor.
     key: 'cursor',
-    name: 'Cursor',
+    name: 'Grok Build (ex-Cursor)',
     group: 'ide',
     deeplink: accountKey => {
       const config = btoa(JSON.stringify(stdioEntry(accountKey, false)));
@@ -164,7 +165,7 @@ export const MCP_CLIENTS = [
       'In your home directory (all projects), or .cursor/mcp.json in one project',
       '~/.cursor/mcp.json'
     ),
-    verify: 'Open Cursor Settings > MCP and check that back4app is enabled.',
+    verify: 'In Grok Build, open the MCP settings and check that back4app is enabled.',
   },
   {
     key: 'vscode',
