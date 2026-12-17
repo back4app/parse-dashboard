@@ -1634,7 +1634,22 @@
   }
 }
 
-// Sub-choice inside a tab: the IDE for MCP, the language for SDK.
+// Names a group of chips (MCP: CLI, IDE and desktop).
+.connectChipsLabel {
+  @include InterFont;
+  margin-top: 1rem;
+  color: $light-grey;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+
+  & + .connectChips {
+    margin: 0.5rem 0 0;
+  }
+}
+
+// Sub-choice inside a tab: the AI client for MCP, the language for SDK.
 .connectChips {
   display: flex;
   flex-wrap: wrap;
