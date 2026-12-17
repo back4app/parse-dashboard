@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import styles from 'dashboard/Data/AppOverview/AppOverview.scss';
-import Icon from 'components/Icon/Icon.react';
 import Button from 'components/Button/Button.react';
 import B4aTabToggle from 'components/Toggle/B4aTabToggle.react';
 import AppOverviewCodeEditorBlock from './AppOverviewCodeEditorBlock.react';
@@ -10,12 +9,14 @@ import {
   MCP_CLIENT_GROUPS,
   getMcpClientSetup,
 } from './mcpClients';
+import { MCP_CLIENT_LOGOS } from './mcpClientLogos';
 
 const MAC_LINUX = 'macOS / Linux';
 const WINDOWS = 'Windows';
 
 const isWindows = () =>
-  typeof navigator !== 'undefined' && /win/i.test(navigator.platform || navigator.userAgent || '');
+  typeof navigator !== 'undefined' &&
+  (/^win/i.test(navigator.platform || '') || /windows/i.test(navigator.userAgent || ''));
 
 /**
  * The ways to install the server in one client, in the order to try them:
@@ -67,108 +68,187 @@ const ClientSetup = ({ clientKey, mcpKey }) => {
   );
 };
 
-// The client's logo, or its initial when we have none.
-const ClientIcon = ({ client }) =>
-  client.icon ? (
-    <Icon name={client.icon} width={16} height={16} fill="#C1E2FF" />
+const ChevronIcon = ({ open }) => (
+  <svg
+    className={`${styles.mcpClientPickerChevron} ${open ? styles.open : ''}`}
+    width="12"
+    height="12"
+    viewBox="0 0 12 12"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    aria-hidden="true"
+  >
+    <path d="M2.5 4.5 6 8l3.5-3.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const SearchIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <circle cx="7" cy="7" r="4.75" />
+    <path d="m10.5 10.5 3.5 3.5" strokeLinecap="round" />
+  </svg>
+);
+
+const CheckIcon = () => (
+  <svg className={styles.mcpClientPickerCheck} width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+// The client's logo (mcpClientLogos.js), or its initial when it has none.
+const ClientLogo = ({ client }) =>
+  MCP_CLIENT_LOGOS[client.key] ? (
+    <img className={styles.mcpClientLogo} src={MCP_CLIENT_LOGOS[client.key]} alt="" width={18} height={18} />
   ) : (
     <span className={styles.mcpClientInitial}>{client.name.charAt(0)}</span>
   );
 
 /**
- * The client selector: a button with the chosen client that opens a list of
- * all of them, by group, with a search box.
+ * The client selector: a button with the chosen client that opens the list of
+ * all of them, by group, with a search box. Arrow keys move, Enter chooses,
+ * Escape closes. A search that finds nothing offers "Other".
  */
 const ClientPicker = ({ value, onChange }) => {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const container = useRef(null);
+  const [active, setActive] = useState(0);
+  const anchor = useRef(null);
+  const list = useRef(null);
   const selected = MCP_CLIENTS.find(option => option.key === value) || MCP_CLIENTS[0];
   const term = search.trim().toLowerCase();
   const matches = MCP_CLIENTS.filter(option => option.name.toLowerCase().includes(term));
+  const notFound = matches.length === 0;
+  const shown = notFound ? MCP_CLIENTS.filter(option => option.key === 'other') : matches;
 
   useEffect(() => {
     if (!open) {
       return;
     }
     const onMouseDown = event => {
-      if (container.current && !container.current.contains(event.target)) {
+      if (anchor.current && !anchor.current.contains(event.target)) {
         setOpen(false);
+        setSearch('');
       }
     };
     document.addEventListener('mousedown', onMouseDown);
     return () => document.removeEventListener('mousedown', onMouseDown);
   }, [open]);
 
-  const choose = key => {
-    onChange(key);
+  // The highlighted option starts on the chosen client, and on the first match of a search.
+  useEffect(() => {
+    if (open) {
+      setActive(term ? 0 : Math.max(0, shown.findIndex(option => option.key === selected.key)));
+    }
+  }, [open, term]);
+
+  useEffect(() => {
+    const option = open && list.current && list.current.querySelector(`[data-index="${active}"]`);
+    if (option) {
+      option.scrollIntoView({ block: 'nearest' });
+    }
+  }, [open, active]);
+
+  const close = () => {
     setOpen(false);
     setSearch('');
   };
 
+  const choose = key => {
+    onChange(key);
+    close();
+  };
+
   const onKeyDown = event => {
-    if (event.key === 'Escape') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((active + step + shown.length) % shown.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (shown[active]) {
+        choose(shown[active].key);
+      }
+    } else if (event.key === 'Escape') {
       event.stopPropagation();
-      setOpen(false);
-    } else if (event.key === 'Enter' && matches.length > 0) {
-      choose(matches[0].key);
+      close();
     }
   };
 
-  return (
-    <div className={styles.mcpClientPicker} ref={container}>
-      <span className={styles.mcpClientPickerLabel}>Client</span>
+  const renderOption = option => {
+    const index = shown.indexOf(option);
+    const isSelected = option.key === selected.key;
+    return (
       <button
+        key={option.key}
         type="button"
-        className={styles.mcpClientPickerButton}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        role="option"
+        aria-selected={isSelected}
+        data-index={index}
+        className={`${styles.mcpClientPickerOption} ${index === active ? styles.active : ''} ${isSelected ? styles.selected : ''}`}
+        onMouseEnter={() => setActive(index)}
+        onClick={() => choose(option.key)}
       >
-        <ClientIcon client={selected} />
-        <span>{selected.name}</span>
-        <Icon name="b4a-chevron-down" width={12} height={12} fill="#C1E2FF" />
+        <ClientLogo client={option} />
+        <span className={styles.mcpClientPickerName}>{option.name}</span>
+        {isSelected && <CheckIcon />}
       </button>
-      {open && (
-        <div className={styles.mcpClientPickerMenu}>
-          <input
-            type="text"
-            autoFocus={true}
-            className={styles.mcpClientPickerSearch}
-            placeholder="Search..."
-            value={search}
-            onChange={event => setSearch(event.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          <div className={styles.mcpClientPickerList} role="listbox">
-            {MCP_CLIENT_GROUPS.map(group => {
-              const options = matches.filter(option => option.group === group.key);
-              if (options.length === 0) {
-                return null;
-              }
-              return (
-                <div key={group.key}>
-                  <div className={styles.mcpClientPickerGroup}>{group.label}</div>
-                  {options.map(option => (
-                    <button
-                      key={option.key}
-                      type="button"
-                      role="option"
-                      aria-selected={option.key === selected.key}
-                      className={`${styles.mcpClientPickerOption} ${option.key === selected.key ? styles.selected : ''}`}
-                      onClick={() => choose(option.key)}
-                    >
-                      <ClientIcon client={option} />
-                      <span>{option.name}</span>
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
-            {matches.length === 0 && <div className={styles.mcpClientPickerEmpty}>No client found. Choose &quot;Other&quot;.</div>}
+    );
+  };
+
+  return (
+    <div className={styles.mcpClientPicker}>
+      <span className={styles.mcpClientPickerLabel}>Client</span>
+      <div className={styles.mcpClientPickerAnchor} ref={anchor}>
+        <button
+          type="button"
+          className={styles.mcpClientPickerButton}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => (open ? close() : setOpen(true))}
+        >
+          <ClientLogo client={selected} />
+          <span className={styles.mcpClientPickerName}>{selected.name}</span>
+          <ChevronIcon open={open} />
+        </button>
+        {open && (
+          <div className={styles.mcpClientPickerMenu}>
+            <label className={styles.mcpClientPickerSearch}>
+              <SearchIcon />
+              <input
+                type="text"
+                autoFocus={true}
+                placeholder="Search..."
+                aria-label="Search clients"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                onKeyDown={onKeyDown}
+              />
+            </label>
+            <div className={styles.mcpClientPickerList} role="listbox" aria-label="AI clients" ref={list}>
+              {notFound ? (
+                <>
+                  <div className={styles.mcpClientPickerEmpty}>No client found. Any MCP client works with:</div>
+                  {shown.map(renderOption)}
+                </>
+              ) : (
+                MCP_CLIENT_GROUPS.map(group => {
+                  const options = shown.filter(option => option.group === group.key);
+                  if (options.length === 0) {
+                    return null;
+                  }
+                  return (
+                    <div key={group.key} role="group" aria-label={group.label}>
+                      <div className={styles.mcpClientPickerGroup}>{group.label}</div>
+                      {options.map(renderOption)}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };

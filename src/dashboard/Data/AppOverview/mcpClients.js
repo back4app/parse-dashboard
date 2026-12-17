@@ -55,7 +55,6 @@ export const MCP_CLIENTS = [
     key: 'claude-code',
     name: 'Claude Code',
     group: 'cli',
-    icon: 'b4a-mcp-claude-code',
     command: accountKey =>
       // --env takes several values: an option has to stand between it and the server's name.
       `claude mcp add --scope user --env ${MCP_ACCOUNT_KEY_ENV}=${accountKey} --transport stdio ${MCP_SERVER_NAME} -- ${shellCommand()}`,
@@ -66,7 +65,6 @@ export const MCP_CLIENTS = [
     key: 'codex',
     name: 'Codex',
     group: 'cli',
-    icon: 'b4a-mcp-openai',
     command: accountKey =>
       `codex mcp add ${MCP_SERVER_NAME} --env ${MCP_ACCOUNT_KEY_ENV}=${accountKey} -- ${shellCommand()}`,
     file: (accountKey, windows) => ({
@@ -88,7 +86,6 @@ export const MCP_CLIENTS = [
     key: 'copilot-cli',
     name: 'GitHub Copilot CLI',
     group: 'cli',
-    icon: 'b4a-mcp-github-copilot',
     command: accountKey =>
       `copilot mcp add ${MCP_SERVER_NAME} --env ${MCP_ACCOUNT_KEY_ENV}=${accountKey} -- ${shellCommand()}`,
     file: jsonFile('In your home directory', '~/.copilot/mcp-config.json', {
@@ -101,7 +98,6 @@ export const MCP_CLIENTS = [
     key: 'gemini-cli',
     name: 'Gemini CLI',
     group: 'cli',
-    icon: 'b4a-mcp-gemini',
     file: jsonFile('In your home directory', '~/.gemini/settings.json'),
     verify: 'Run /mcp inside Gemini CLI.',
   },
@@ -109,7 +105,6 @@ export const MCP_CLIENTS = [
     key: 'opencode',
     name: 'OpenCode',
     group: 'cli',
-    icon: 'b4a-mcp-opencode',
     command: accountKey =>
       `opencode mcp add ${MCP_SERVER_NAME} --env ${MCP_ACCOUNT_KEY_ENV}=${accountKey} -- ${shellCommand()}`,
     file: (accountKey, windows) => ({
@@ -159,7 +154,6 @@ export const MCP_CLIENTS = [
     key: 'cursor',
     name: 'Cursor',
     group: 'ide',
-    icon: 'b4a-cursor-icon',
     deeplink: accountKey => {
       const config = btoa(JSON.stringify(stdioEntry(accountKey, false)));
       return `cursor://anysphere.cursor-deeplink/mcp/install?name=${MCP_SERVER_NAME}&config=${encodeURIComponent(
@@ -176,7 +170,6 @@ export const MCP_CLIENTS = [
     key: 'vscode',
     name: 'VS Code',
     group: 'ide',
-    icon: 'b4a-vscode-icon',
     deeplink: accountKey =>
       `vscode:mcp/install?${encodeURIComponent(
         JSON.stringify({ name: MCP_SERVER_NAME, ...stdioEntry(accountKey, false) })
@@ -219,7 +212,6 @@ export const MCP_CLIENTS = [
     key: 'devin',
     name: 'Devin Desktop (Windsurf)',
     group: 'ide',
-    icon: 'b4a-windsurf-icon',
     file: jsonFile(
       'In your home directory (on Windows: %APPDATA%\\devin\\mcp_config.json)',
       '~/.config/devin/mcp_config.json'
@@ -229,14 +221,12 @@ export const MCP_CLIENTS = [
     key: 'warp',
     name: 'Warp',
     group: 'ide',
-    icon: 'b4a-mcp-warp',
     file: jsonFile('Paste it in Settings > Agents > MCP servers > + Add', 'MCP server'),
   },
   {
     key: 'claude-desktop',
     name: 'Claude Desktop',
     group: 'ide',
-    icon: 'b4a-mcp-claude',
     file: jsonFile('Open Settings > Developer > Edit Config', 'claude_desktop_config.json'),
     verify: 'Restart Claude Desktop and check that the back4app tools are listed.',
   },
@@ -244,7 +234,6 @@ export const MCP_CLIENTS = [
     key: 'cline',
     name: 'Cline',
     group: 'ide',
-    icon: 'b4a-mcp-cline',
     file: jsonFile(
       'Open the MCP Servers icon in Cline, then Configure MCP Servers',
       'cline_mcp_settings.json'

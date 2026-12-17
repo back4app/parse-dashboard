@@ -1634,10 +1634,9 @@
   }
 }
 
-// MCP tab: the client selector (a button that opens a searchable, grouped list).
+// MCP tab: the client selector, a button that opens a searchable list of the clients by group.
 .mcpClientPicker {
   @include InterFont;
-  position: relative;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -1648,26 +1647,46 @@
     font-size: 0.8125rem;
   }
 
+  & .mcpClientPickerAnchor {
+    position: relative;
+  }
+
   & .mcpClientPickerButton {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 0.5rem;
-    min-width: 220px;
-    padding: 0.4375rem 0.75rem;
+    gap: 0.625rem;
+    width: 280px;
+    padding: 0.5rem 0.75rem;
     border: 1px solid #34506F;
     border-radius: 0.375rem;
-    background: transparent;
+    background: rgba(15, 28, 50, 0.45);
     color: $white;
     font-size: 0.875rem;
     cursor: pointer;
+    transition: border-color 0.15s ease;
 
-    &:hover {
+    &:hover,
+    &[aria-expanded='true'] {
       border-color: $light-blue;
     }
+  }
 
-    & span {
-      flex: 1;
-      text-align: left;
+  & .mcpClientPickerName {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+
+  & .mcpClientPickerChevron {
+    flex: none;
+    color: $light-blue;
+    transition: transform 0.15s ease;
+
+    &.open {
+      transform: rotate(180deg);
     }
   }
 
@@ -1676,35 +1695,47 @@
     top: calc(100% + 0.375rem);
     left: 0;
     z-index: 10;
-    width: 280px;
+    width: 100%;
     border: 1px solid #34506F;
     border-radius: 0.5rem;
-    background: #0F1C32;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    background: $dark;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
     overflow: hidden;
   }
 
   & .mcpClientPickerSearch {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0.625rem 0.75rem;
-    border: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 0.75rem;
     border-bottom: 1px solid #34506F;
-    outline: none;
-    background: transparent;
-    color: $white;
-    font-size: 0.8125rem;
+    color: #8FA3BF;
+
+    & input {
+      flex: 1;
+      min-width: 0;
+      padding: 0.625rem 0;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: $white;
+      font-size: 0.8125rem;
+
+      &::placeholder {
+        color: #8FA3BF;
+      }
+    }
   }
 
   & .mcpClientPickerList {
-    max-height: 300px;
+    max-height: 320px;
     overflow-y: auto;
-    padding: 0.25rem 0 0.5rem;
+    padding: 0.125rem 0 0.375rem;
   }
 
   & .mcpClientPickerGroup {
-    padding: 0.625rem 0.75rem 0.25rem;
-    color: $light-grey;
+    padding: 0.75rem 0.75rem 0.25rem;
+    color: #8FA3BF;
     font-size: 0.6875rem;
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -1720,20 +1751,35 @@
     border: 0;
     background: transparent;
     color: $white;
-    font-size: 0.8125rem;
+    font-size: 0.84375rem;
     text-align: left;
     cursor: pointer;
 
-    &:hover,
+    &.active {
+      background: rgba(193, 226, 255, 0.08);
+    }
+
     &.selected {
-      background: rgba(21, 169, 255, 0.12);
+      background: rgba(21, 169, 255, 0.14);
     }
   }
 
+  & .mcpClientPickerCheck {
+    flex: none;
+    color: $cta-green;
+  }
+
   & .mcpClientPickerEmpty {
-    padding: 0.75rem;
+    padding: 0.75rem 0.75rem 0.375rem;
     color: $light-grey;
     font-size: 0.8125rem;
+  }
+
+  & .mcpClientLogo {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
   }
 
   & .mcpClientInitial {
@@ -1741,8 +1787,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border-radius: 4px;
     background: rgba(193, 226, 255, 0.18);
     color: $light-blue;

@@ -1,5 +1,8 @@
 jest.dontMock('../../dashboard/Data/AppOverview/mcpClients');
 
+const fs = require('fs');
+const path = require('path');
+
 const {
   DEFAULT_MCP_CLIENT,
   MCP_CLIENTS,
@@ -65,5 +68,15 @@ describe('mcpClients', () => {
 
     const kiro = new URL(getMcpClientSetup('kiro', KEY).deeplink);
     expect(JSON.parse(kiro.searchParams.get('config')).env.BACK4APP_ACCOUNT_KEY).toBe(KEY);
+  });
+
+  it('has a logo file for every client, with no script and no external reference', () => {
+    const logos = path.join(__dirname, '../../dashboard/Data/AppOverview/mcpLogos');
+    MCP_CLIENTS.forEach(client => {
+      const svg = fs.readFileSync(path.join(logos, `${client.key}.svg`), 'utf8');
+      expect(svg.startsWith('<svg')).toBe(true);
+      expect(svg).toContain('viewBox=');
+      expect(svg).not.toMatch(/<script|<foreignObject|<image|\son[a-z]+=|javascript:|href="(?!#)|url\((?!#)/i);
+    });
   });
 });
