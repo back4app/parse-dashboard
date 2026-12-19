@@ -35,5 +35,19 @@
     "no-var": "error",
     "no-prototype-builtins": "off",
     "curly": ["error", "all"]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/dashboard/Data/Logs/LogsExplorer*.js", "src/lib/logsV2.js"],
+      "rules": {
+        "react/no-danger": "error",
+        "no-eval": "error",
+        "no-restricted-properties": ["error",
+          { "property": "innerHTML", "message": "Log content is text: never write it as HTML." },
+          { "property": "outerHTML", "message": "Log content is text: never write it as HTML." },
+          { "property": "insertAdjacentHTML", "message": "Log content is text: never write it as HTML." }
+        ]
+      }
+    }
+  ]
 }

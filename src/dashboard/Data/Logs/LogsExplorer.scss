@@ -1,0 +1,451 @@
+@import 'stylesheets/back4app.scss';
+@import 'stylesheets/globals.scss';
+
+$line: rgba(255, 255, 255, 0.1);
+$muted: rgba(255, 255, 255, 0.6);
+$panel: $mid-blue;
+$light-blue-b4a: #208AEC;
+
+.content {
+  margin-top: $toolbar-height;
+  padding: 1.5rem;
+  background: $dark-blue;
+  min-height: $content-max-height;
+  color: $white;
+  font-size: 14px;
+}
+
+.toolbarButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  height: 38px;
+  width: 38px;
+  margin: 0 6px;
+  padding: 4px;
+  border-radius: 5px;
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+  }
+
+  svg {
+    vertical-align: middle;
+    fill: white;
+  }
+}
+
+.toolbarButtonDisabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.types {
+  display: flex;
+  border: 1px solid $line;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.typeButton {
+  @include buttonReset;
+  padding: 8px 14px;
+  color: $muted;
+  font-size: 14px;
+  cursor: pointer;
+  border-right: 1px solid $line;
+
+  &:last-child {
+    border-right: 0;
+  }
+
+  &:hover {
+    color: $white;
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.typeActive,
+.typeActive:hover {
+  color: $white;
+  background: $light-blue-b4a;
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fieldLabel {
+  color: $muted;
+  font-size: 12px;
+}
+
+.select,
+.input {
+  height: 36px;
+  padding: 0 10px;
+  color: $white;
+  font-size: 14px;
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: 6px;
+  outline: none;
+
+  &:focus {
+    border-color: $light-blue-b4a;
+  }
+}
+
+.input {
+  width: 240px;
+
+  &::placeholder {
+    color: rgba(255, 255, 255, 0.35);
+  }
+}
+
+.searchForm {
+  display: flex;
+}
+
+.upgrade {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  color: rgba(255, 255, 255, 0.85);
+  border: 1px solid $line;
+  border-radius: 8px;
+}
+
+.upgradeLink {
+  color: $cta-green;
+  font-weight: 600;
+}
+
+.overview {
+  margin-bottom: 16px;
+}
+
+.dim {
+  opacity: 0.55;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.stat {
+  min-width: 0;
+  padding: 14px 16px;
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: 8px;
+}
+
+.statLabel {
+  color: $muted;
+  font-size: 12px;
+}
+
+.statValue {
+  margin: 6px 0 4px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  @include ellipsis;
+}
+
+.statDetail {
+  color: $muted;
+  font-size: 12px;
+  @include ellipsis;
+}
+
+.toneError {
+  color: $error-red;
+}
+
+.chart {
+  padding: 14px 16px 10px;
+  background: $panel;
+  border: 1px solid $line;
+  border-radius: 8px;
+}
+
+.chartTitle {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: $muted;
+  font-size: 12px;
+}
+
+.legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 0 10px;
+  border-radius: 2px;
+}
+
+.legendOk {
+  background: $light-blue-b4a;
+}
+
+.legendError {
+  background: $error-red;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.barSlot {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  height: 100%;
+  min-width: 1px;
+
+  &:hover .bar {
+    opacity: 0.75;
+  }
+}
+
+.bar {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  background: $light-blue-b4a;
+  border-radius: 1px 1px 0 0;
+}
+
+.barError {
+  width: 100%;
+  background: $error-red;
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: $muted;
+  font-size: 11px;
+}
+
+.notice {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(32, 138, 236, 0.12);
+  border: 1px solid rgba(32, 138, 236, 0.35);
+  border-radius: 8px;
+}
+
+.noticeWarn {
+  background: rgba(232, 92, 62, 0.12);
+  border-color: rgba(232, 92, 62, 0.4);
+}
+
+.empty {
+  padding: 1.5rem 0;
+}
+
+.list {
+  border: 1px solid $line;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.listHead,
+.rowLine {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 14px;
+}
+
+.listHead {
+  color: $muted;
+  font-size: 12px;
+  background: $panel;
+  border-bottom: 1px solid $line;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.rowLine {
+  cursor: pointer;
+  @include RobotoMonoFont;
+  font-size: 13px;
+
+  &:hover {
+    background: #1b3454;
+  }
+}
+
+.rowOpen .rowLine {
+  background: #1b3454;
+}
+
+.time {
+  flex: 0 0 150px;
+  color: $cta-green;
+  white-space: nowrap;
+}
+
+.listHead .time {
+  color: $muted;
+}
+
+.badge,
+.badgeHead {
+  flex: 0 0 56px;
+}
+
+.badge {
+  padding: 1px 0;
+  font-size: 11px;
+  text-align: center;
+  text-transform: uppercase;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.type_error {
+  background: rgba(232, 92, 62, 0.2);
+  color: $error-red;
+}
+
+.type_access {
+  background: rgba(32, 138, 236, 0.2);
+  color: $light-blue;
+}
+
+.status {
+  flex: 0 0 44px;
+}
+
+.method {
+  flex: 0 0 56px;
+  color: $muted;
+}
+
+.text {
+  flex: 1 1 auto;
+  min-width: 0;
+  @include ellipsis;
+}
+
+.duration {
+  flex: 0 0 70px;
+  color: $muted;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tone_ok {
+  color: $cta-green;
+}
+
+.tone_warning {
+  color: $darkYellow;
+}
+
+.tone_error {
+  color: $error-red;
+}
+
+.detail {
+  padding: 10px 14px 14px;
+  background: #0c1e35;
+  border-top: 1px solid $line;
+}
+
+.detailRow {
+  display: flex;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.detailName {
+  flex: 0 0 150px;
+  color: $muted;
+}
+
+.detailValue {
+  flex: 1 1 auto;
+  min-width: 0;
+  @include RobotoMonoFont;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0;
+}
+
+.moreButton {
+  padding: 8px 18px;
+  color: $white;
+  border: 1px solid $line;
+  border-radius: 6px;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.moreBusy {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.end {
+  padding: 16px 0;
+  color: $muted;
+  text-align: center;
+}
+
+@media (max-width: 1100px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

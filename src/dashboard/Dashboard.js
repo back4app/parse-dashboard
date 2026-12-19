@@ -30,6 +30,7 @@ import InfoLogs from './Data/Logs/InfoLogs.react';
 import ErrorLogs from './Data/Logs/ErrorLogs.react';
 import AccessLogs from './Data/Logs/AccessLogs.react';
 import SystemLogs from './Data/Logs/SystemLogs.react';
+import LogsExplorer from './Data/Logs/LogsExplorer.react';
 import B4aAdminPage from './B4aAdminPage/B4aAdminPage.react';
 import B4aWebDeployment from './B4aWebDeployment/B4aWebDeployment.react';
 import { AsyncStatus } from 'lib/Constants';
@@ -381,7 +382,8 @@ class Dashboard extends React.Component {
       <Route>
         <Route path="info" element={<InfoLogs />} />
         <Route path="error" element={<ErrorLogs />} />
-        <Route index element={<Navigate replace to="system" />} />
+        {/* The explorer opens when the API has it on for the app; otherwise it goes to System, as before. */}
+        <Route index element={<LogsExplorer />} />
         <Route path="system" element={<SystemLogs />} />
         <Route path="access" element={<AccessLogs /> } />
       </Route>

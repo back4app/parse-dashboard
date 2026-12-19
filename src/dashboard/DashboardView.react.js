@@ -17,6 +17,7 @@ import AccountManager from 'lib/AccountManager';
 import { post } from 'lib/AJAX';
 import B4aLoader from 'components/B4aLoader/B4aLoader.react';
 import { canAccess } from 'lib/serverInfo';
+import { cachedConfig as cachedLogsV2Config, fetchConfig as fetchLogsV2Config } from 'lib/logsV2';
 import { openConnect } from 'dashboard/Data/AppOverview/connectEvents';
 import PlanUsageBadge from 'components/Sidebar/PlanUsageBadge.react';
 import { PlugIcon } from 'dashboard/Data/AppOverview/connectIcons.react';
@@ -405,11 +406,23 @@ export default class DashboardView extends React.Component {
       link: '/reports/database-profiler',
     });
 
+    // With the logs explorer on for the app, Logs is one screen and the type is a filter in it.
+    const logsV2 = cachedLogsV2Config(this.context);
+    if (!logsV2 && !this.askedLogsV2) {
+      this.askedLogsV2 = true;
+      fetchLogsV2Config(this.context).then(config => {
+        // The page may be gone by the time the answer arrives; the next page reads the cached answer.
+        if (config && config.enabled && this.updater && typeof this.updater.isMounted === 'function' && this.updater.isMounted(this)) {
+          this.forceUpdate();
+        }
+      });
+    }
+
     appSidebarSections.push({
       name: 'Logs',
       icon: 'b4a-logs-icon',
       link: '/logs',
-      subsections: logsSubSections,
+      subsections: logsV2 && logsV2.enabled ? undefined : logsSubSections,
     });
 
     appSidebarSections.push({
