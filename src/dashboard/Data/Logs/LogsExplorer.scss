@@ -1,30 +1,50 @@
 @import 'stylesheets/back4app.scss';
 @import 'stylesheets/globals.scss';
 
-$line: rgba(255, 255, 255, 0.1);
-$muted: rgba(255, 255, 255, 0.6);
-$panel: $mid-blue;
-$light-blue-b4a: #208AEC;
+// Same language as the Overview: cards with a thin border, tiles a step lighter,
+// compact controls in the regal blue of the dashboard.
+$card-border: #253348;
+$tile: #1D293E;
+$muted: rgba($light-grey, 0.75);
+$faint: rgba($light-grey, 0.5);
+$control-bg: #1B3454;
+$control-border: $regal-blue;
+$control-hover: #4A6B8A;
+$row-line: rgba(249, 249, 249, 0.06);
+$requests-colour: $old-blue;
+$errors-colour: $error-red;
+$ok-colour: #2AC769;
+$client-error-colour: #F2A93B;
+$server-error-colour: #FF4444;
 
 .content {
+  @include InterFont;
   margin-top: $toolbar-height;
-  padding: 1.5rem;
-  background: $dark-blue;
+  padding: 24px 32px 48px;
+  background: $dark;
   min-height: $content-max-height;
   color: $white;
   font-size: 14px;
 }
+
+.dim {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+/* Toolbar buttons, as in the Database browser */
 
 .toolbarButton {
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  height: 38px;
-  width: 38px;
-  margin: 0 6px;
+  height: 28px;
+  width: 30px;
+  margin: 0 4px;
   padding: 4px;
   border-radius: 5px;
+  border: 1px solid rgba(249, 249, 249, 0.06);
 
   &:hover {
     background-color: rgba(255, 255, 255, 0.2);
@@ -41,84 +61,264 @@ $light-blue-b4a: #208AEC;
   opacity: 0.5;
 }
 
-.filters {
+/* Filter bar: one row, the search takes what is left */
+
+// One row; on a narrow screen the search (and only it) moves to its own row.
+.filterBar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 16px;
 }
 
-.types {
-  display: flex;
-  border: 1px solid $line;
+.segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 2px;
+  background: $control-bg;
+  border: 1px solid $control-border;
   border-radius: 6px;
-  overflow: hidden;
 }
 
-.typeButton {
+.segment {
   @include buttonReset;
-  padding: 8px 14px;
+  height: 30px;
+  padding: 0 12px;
   color: $muted;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 4px;
   cursor: pointer;
-  border-right: 1px solid $line;
-
-  &:last-child {
-    border-right: 0;
-  }
+  white-space: nowrap;
 
   &:hover {
     color: $white;
-    background: rgba(255, 255, 255, 0.06);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.35);
   }
 }
 
-.typeActive,
-.typeActive:hover {
+.segmentActive,
+.segmentActive:hover {
   color: $white;
-  background: $light-blue-b4a;
+  background: $regal-blue;
+}
+
+.menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.menuTrigger {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  color: $white;
+  font-size: 13px;
+  white-space: nowrap;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+  cursor: pointer;
+
+  svg {
+    flex: 0 0 auto;
+    fill: $muted;
+  }
+
+  &:hover {
+    border-color: $control-hover;
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-color: $light-blue;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.2);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+
+    &:hover {
+      border-color: $control-border;
+    }
+  }
+}
+
+.menuOpen {
+  border-color: $light-blue;
+
+  .menuChevron {
+    transform: rotate(180deg);
+  }
+}
+
+.menuChevron {
+  transition: transform 0.15s;
+}
+
+.menuLabel {
+  color: $white;
+}
+
+.menuValue {
+  font-weight: 500;
+}
+
+.menuSet {
+  background: rgba($old-blue, 0.14);
+  border-color: rgba($old-blue, 0.55);
+
+  &:hover {
+    border-color: $old-blue;
+  }
+}
+
+.menuSet .menuValue {
+  color: $light-blue;
+}
+
+.menuList {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: $dark;
+  border: 1px solid $regal-blue;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 8px;
+  color: $white;
+  font-size: 13px;
+  white-space: nowrap;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.menuItemActive {
+  background: $mid-blue;
+}
+
+.menuItemSelected {
   font-weight: 600;
 }
 
-.field {
+.menuItemLocked {
+  color: $faint;
+}
+
+.menuCheck {
+  display: inline-flex;
+  flex: 0 0 12px;
+
+  svg {
+    fill: $light-blue;
+  }
+}
+
+.menuText {
+  flex: 1 1 auto;
+}
+
+.menuLock {
+  display: inline-flex;
+  margin-left: 12px;
+
+  svg {
+    fill: $cta-green;
+  }
+}
+
+.search {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex: 1 1 200px;
+  align-items: center;
+  min-width: 160px;
+  margin: 0;
 }
 
-.fieldLabel {
-  color: $muted;
-  font-size: 12px;
+.searchIcon {
+  position: absolute;
+  left: 11px;
+  display: inline-flex;
+  pointer-events: none;
+
+  svg {
+    fill: $muted;
+  }
 }
 
-.select,
-.input {
+.searchInput {
+  width: 100%;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 32px 0 32px;
   color: $white;
-  font-size: 14px;
-  background: $panel;
-  border: 1px solid $line;
+  font-size: 13px;
+  background: $control-bg;
+  border: 1px solid $control-border;
   border-radius: 6px;
   outline: none;
-
-  &:focus {
-    border-color: $light-blue-b4a;
-  }
-}
-
-.input {
-  width: 240px;
+  -webkit-appearance: none;
 
   &::placeholder {
-    color: rgba(255, 255, 255, 0.35);
+    color: $faint;
+  }
+
+  &:hover {
+    border-color: $control-hover;
+  }
+
+  &:focus {
+    border-color: $light-blue;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.2);
+  }
+
+  &::-webkit-search-cancel-button {
+    display: none;
   }
 }
 
-.searchForm {
-  display: flex;
+.searchClear {
+  @include buttonReset;
+  position: absolute;
+  right: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  svg {
+    fill: $muted;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
 }
+
+/* Upgrade, notices and hints */
 
 .upgrade {
   display: flex;
@@ -126,51 +326,134 @@ $light-blue-b4a: #208AEC;
   align-items: center;
   gap: 8px;
   margin-bottom: 16px;
-  padding: 10px 14px;
-  color: rgba(255, 255, 255, 0.85);
-  border: 1px solid $line;
+  padding: 10px 16px;
+  color: rgba($white, 0.85);
+  font-size: 13px;
+  border: 1px solid rgba($regal-blue, 0.6);
   border-radius: 8px;
+}
+
+.upgradeBottom {
+  margin-top: 16px;
 }
 
 .upgradeLink {
   color: $cta-green;
   font-weight: 600;
+  white-space: nowrap;
+
+  &:hover {
+    color: $cta-green;
+    text-decoration: underline;
+  }
 }
 
-.overview {
+.notice,
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+
+  svg {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    fill: $light-blue;
+  }
+}
+
+.notice {
+  padding: 10px 14px;
+  color: rgba($white, 0.9);
+  background: rgba($light-blue, 0.04);
+  border: 1px solid rgba($regal-blue, 0.8);
+  border-radius: 8px;
+}
+
+.noticeWarn {
+  background: rgba($error-red, 0.08);
+  border-color: rgba($error-red, 0.45);
+
+  svg {
+    fill: $error-red;
+  }
+}
+
+.hint {
+  color: $muted;
+
+  svg {
+    fill: $muted;
+  }
+}
+
+/* Requests card: numbers and chart */
+
+.card {
+  margin-bottom: 16px;
+  padding: 20px 24px;
+  border: 1px solid $card-border;
+  border-radius: 8px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 16px;
 }
 
-.dim {
-  opacity: 0.55;
+.cardTitle {
+  @include SoraFont;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cardMeta {
+  color: $muted;
+  font-size: 12px;
+}
+
+.cardNote {
+  margin-top: 12px;
+  color: $muted;
+  font-size: 12px;
 }
 
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin-bottom: 12px;
 }
 
 .stat {
   min-width: 0;
-  padding: 14px 16px;
-  background: $panel;
-  border: 1px solid $line;
+  padding: 12px 16px;
+  background: $tile;
   border-radius: 8px;
 }
 
 .statLabel {
   color: $muted;
   font-size: 12px;
+  font-weight: 600;
 }
 
 .statValue {
-  margin: 6px 0 4px;
-  font-size: 22px;
+  @include SoraFont;
+  margin: 6px 0 2px;
+  font-size: 24px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 32px;
   @include ellipsis;
+}
+
+.statRoute {
+  @include MonospaceFont;
+  font-size: 16px;
+  font-weight: 500;
 }
 
 .statDetail {
@@ -180,116 +463,180 @@ $light-blue-b4a: #208AEC;
 }
 
 .toneError {
-  color: $error-red;
+  color: $errors-colour;
 }
 
 .chart {
-  padding: 14px 16px 10px;
-  background: $panel;
-  border: 1px solid $line;
-  border-radius: 8px;
+  margin-top: 20px;
 }
 
-.chartTitle {
+.chartHead {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   color: $muted;
   font-size: 12px;
 }
 
-.legend i {
+.chartTitle {
+  font-weight: 600;
+}
+
+.legend {
+  display: inline-flex;
+  gap: 16px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendRequests,
+.legendErrors {
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin: 0 4px 0 10px;
   border-radius: 2px;
 }
 
-.legendOk {
-  background: $light-blue-b4a;
+.legendRequests {
+  background: $requests-colour;
 }
 
-.legendError {
-  background: $error-red;
+.legendErrors {
+  background: $errors-colour;
 }
 
-.bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 1px;
+.chartBody {
+  position: relative;
 }
 
-.barSlot {
-  display: flex;
-  flex: 1 1 0;
-  align-items: flex-end;
-  height: 100%;
-  min-width: 1px;
-
-  &:hover .bar {
-    opacity: 0.75;
-  }
+.chartSvg {
+  display: block;
+  overflow: visible;
 }
 
-.bar {
-  display: flex;
-  align-items: flex-end;
-  width: 100%;
-  background: $light-blue-b4a;
-  border-radius: 1px 1px 0 0;
+.gridLine {
+  stroke: rgba($light-blue, 0.08);
+  stroke-width: 1;
 }
 
-.barError {
-  width: 100%;
-  background: $error-red;
+.baseLine,
+.tickLine {
+  stroke: rgba($light-blue, 0.2);
+  stroke-width: 1;
 }
 
-.axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 6px;
-  color: $muted;
+.axisText {
+  fill: $faint;
   font-size: 11px;
 }
 
-.notice {
-  margin-bottom: 12px;
-  padding: 10px 14px;
-  color: rgba(255, 255, 255, 0.85);
-  background: rgba(32, 138, 236, 0.12);
-  border: 1px solid rgba(32, 138, 236, 0.35);
-  border-radius: 8px;
+.barOk {
+  fill: $requests-colour;
 }
 
-.noticeWarn {
-  background: rgba(232, 92, 62, 0.12);
-  border-color: rgba(232, 92, 62, 0.4);
+.barError {
+  fill: $errors-colour;
 }
 
-.empty {
-  padding: 1.5rem 0;
+.barDim {
+  opacity: 0.45;
 }
 
-.list {
-  border: 1px solid $line;
+.hoverBand {
+  fill: rgba($light-blue, 0.06);
+}
+
+.hitArea {
+  fill: transparent;
+}
+
+.chartEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 72px;
+  color: $muted;
+  font-size: 13px;
+  border: 1px dashed $card-border;
+  border-radius: 6px;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0;
+  z-index: 5;
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: $dark-blue;
+  border: 1px solid $regal-blue;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.tooltipTitle {
+  margin-bottom: 4px;
+  color: $muted;
+}
+
+.tooltipRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 18px;
+}
+
+.tooltipMuted {
+  color: $muted;
+}
+
+/* List */
+
+.listCard {
+  border: 1px solid $card-border;
   border-radius: 8px;
   overflow: hidden;
+}
+
+.listTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+
+.listCount {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.listOrder {
+  color: $muted;
+  font-size: 12px;
 }
 
 .listHead,
 .rowLine {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
-  padding: 8px 14px;
+  padding: 0 16px;
 }
 
+// Like the header bar of the Database browser.
 .listHead {
-  color: $muted;
+  height: 38px;
   font-size: 12px;
-  background: $panel;
-  border-bottom: 1px solid $line;
+  font-weight: 600;
+  background: rgba(193, 226, 255, 0.06);
+  box-shadow: 0 1px 0 0 rgba(193, 226, 255, 0.16);
 }
 
 .rows {
@@ -299,149 +646,210 @@ $light-blue-b4a: #208AEC;
 }
 
 .row {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-
-  &:last-child {
-    border-bottom: 0;
-  }
+  border-bottom: 1px solid $row-line;
 }
 
 .rowLine {
+  min-height: 36px;
+  @include MonospaceFont;
+  font-size: 12.5px;
   cursor: pointer;
-  @include RobotoMonoFont;
-  font-size: 13px;
 
   &:hover {
-    background: #1b3454;
+    background: rgba($light-blue, 0.04);
+  }
+
+  &:focus-visible {
+    outline: none;
+    background: rgba($light-blue, 0.08);
   }
 }
 
-.rowOpen .rowLine {
-  background: #1b3454;
+.rowOpen > .rowLine {
+  background: rgba($light-blue, 0.07);
 }
 
-.time {
-  flex: 0 0 150px;
-  color: $cta-green;
+.colTime {
+  flex: 0 0 168px;
   white-space: nowrap;
 }
 
-.listHead .time {
+.rowLine .colTime {
   color: $muted;
 }
 
-.badge,
-.badgeHead {
-  flex: 0 0 56px;
+.colType {
+  flex: 0 0 64px;
 }
 
-.badge {
-  padding: 1px 0;
-  font-size: 11px;
-  text-align: center;
-  text-transform: uppercase;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.8);
+.colStatus {
+  flex: 0 0 48px;
 }
 
-.type_error {
-  background: rgba(232, 92, 62, 0.2);
-  color: $error-red;
+.colMethod {
+  flex: 0 0 64px;
 }
 
-.type_access {
-  background: rgba(32, 138, 236, 0.2);
-  color: $light-blue;
-}
-
-.status {
-  flex: 0 0 44px;
-}
-
-.method {
-  flex: 0 0 56px;
+.rowLine .colMethod {
   color: $muted;
 }
 
-.text {
+.colText {
   flex: 1 1 auto;
   min-width: 0;
   @include ellipsis;
 }
 
-.duration {
-  flex: 0 0 70px;
-  color: $muted;
+.colDuration {
+  flex: 0 0 72px;
   text-align: right;
   white-space: nowrap;
 }
 
+.rowLine .colDuration {
+  color: $muted;
+}
+
+.pill {
+  display: inline-block;
+  min-width: 52px;
+  padding: 2px 6px;
+  font-family: 'Inter', sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 14px;
+  text-align: center;
+  text-transform: uppercase;
+  border-radius: 4px;
+}
+
+.pill_access {
+  color: #6CC8FF;
+  background: rgba($old-blue, 0.14);
+}
+
+.pill_info {
+  color: $light-grey;
+  background: rgba($light-grey, 0.12);
+}
+
+.pill_error {
+  color: #FF7A5C;
+  background: rgba($error-red, 0.16);
+}
+
+.pill_system {
+  color: #B9A6FF;
+  background: rgba(155, 128, 255, 0.16);
+}
+
 .tone_ok {
-  color: $cta-green;
+  color: $ok-colour;
 }
 
 .tone_warning {
-  color: $darkYellow;
+  color: $client-error-colour;
 }
 
 .tone_error {
-  color: $error-red;
+  color: $server-error-colour;
+}
+
+.textError {
+  color: #FF7A5C;
 }
 
 .detail {
-  padding: 10px 14px 14px;
-  background: #0c1e35;
-  border-top: 1px solid $line;
+  padding: 12px 16px 16px;
+  background: rgba(0, 0, 0, 0.18);
+  border-top: 1px solid $row-line;
 }
 
-.detailRow {
-  display: flex;
-  gap: 12px;
-  padding: 3px 0;
+.detailGrid {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 6px 16px;
   font-size: 13px;
 }
 
 .detailName {
-  flex: 0 0 150px;
   color: $muted;
 }
 
 .detailValue {
-  flex: 1 1 auto;
-  min-width: 0;
-  @include RobotoMonoFont;
-  white-space: pre-wrap;
+  @include MonospaceFont;
+  font-size: 12.5px;
   word-break: break-all;
   user-select: text;
 }
 
-.more {
-  display: flex;
-  justify-content: center;
-  padding: 16px 0;
+.message {
+  max-height: 360px;
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  overflow: auto;
+  @include MonospaceFont;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: $white;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #090909;
+  border: 1px solid $card-border;
+  border-radius: 6px;
+  user-select: text;
 }
 
-.moreButton {
-  padding: 8px 18px;
-  color: $white;
-  border: 1px solid $line;
-  border-radius: 6px;
+.detailNote {
+  margin-top: 6px;
+  color: $muted;
+  font-size: 12px;
+}
+
+.listFoot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 12px 16px;
+  color: $muted;
+  font-size: 13px;
+  text-align: center;
+}
+
+.linkButton {
+  color: $light-blue;
+  cursor: pointer;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.08);
+    color: $light-blue;
+    text-decoration: underline;
   }
 }
 
-.moreBusy {
-  opacity: 0.5;
-  cursor: default;
+.sentinel {
+  height: 1px;
 }
 
-.end {
-  padding: 16px 0;
-  color: $muted;
-  text-align: center;
+.empty {
+  padding: 24px 0;
+}
+
+.spinner {
+  display: inline-flex;
+  animation: logs-spin 1s linear infinite;
+}
+
+@keyframes logs-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 1100px) {

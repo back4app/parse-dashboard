@@ -26,23 +26,29 @@ export const PERIODS = [
   { id: '28d', label: 'Last 28 days', ms: 28 * DAY, days: 28 },
 ];
 
+// "short" is what the filter button shows; "label" is the line of the menu.
 export const STATUS_OPTIONS = [
-  { id: '', label: 'Any status' },
-  { id: 'errors', label: 'Errors (4xx and 5xx)' },
-  { id: '2xx', label: '2xx' },
-  { id: '3xx', label: '3xx' },
-  { id: '4xx', label: '4xx' },
-  { id: '5xx', label: '5xx' },
+  { id: '', label: 'Any status', short: 'Any' },
+  { id: 'errors', label: 'Errors (4xx and 5xx)', short: 'Errors' },
+  { id: '2xx', label: '2xx Success', short: '2xx' },
+  { id: '3xx', label: '3xx Redirection', short: '3xx' },
+  { id: '4xx', label: '4xx Client error', short: '4xx' },
+  { id: '5xx', label: '5xx Server error', short: '5xx' },
 ];
 
-export const METHOD_OPTIONS = ['', 'GET', 'POST', 'PUT', 'DELETE'];
+export const METHOD_OPTIONS = [{ id: '', label: 'Any method', short: 'Any' }]
+  .concat(['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD'].map(m => ({ id: m, label: m, short: m })))
+  .concat([{ id: 'OTHER', label: 'Other', short: 'Other' }]);
 
 export const SLOW_OPTIONS = [
-  { id: '', label: 'Any duration' },
-  { id: '500', label: 'Slower than 500 ms' },
-  { id: '1000', label: 'Slower than 1 s' },
-  { id: '3000', label: 'Slower than 3 s' },
+  { id: '', label: 'Any duration', short: 'Any' },
+  { id: '500', label: '500 ms or more', short: '≥ 500 ms' },
+  { id: '1000', label: '1 s or more', short: '≥ 1 s' },
+  { id: '3000', label: '3 s or more', short: '≥ 3 s' },
 ];
+
+// The list stops growing here; past it, a narrower search or the CSV export.
+export const MAX_LIST_ROWS = 5000;
 
 export const DEFAULT_FILTERS = { type: 'all', period: '24h', status: '', method: '', slowerThan: '', q: '' };
 
@@ -62,9 +68,19 @@ export function widestPeriod(retentionDays) {
   return allowed[allowed.length - 1].id;
 }
 
-// Filters that only make sense for requests.
+// Status, method and duration describe requests: they apply in All and Access only.
+export function requestFiltersApply(type) {
+  return !type || type === 'all' || type === 'access';
+}
+
+// A request filter is set where it applies (in All it leaves only the Access logs).
 export function hasAccessOnlyFilter(filters) {
-  return !!(filters.status || filters.method || filters.slowerThan);
+  return requestFiltersApply(filters.type) && !!(filters.status || filters.method || filters.slowerThan);
+}
+
+// The list holds requests only: the Access tab, or All with a request filter.
+export function listIsRequests(filters) {
+  return filters.type === 'access' || hasAccessOnlyFilter(filters);
 }
 
 // Query string parameters for /rows and /summary. "now" is fixed when a search starts,
@@ -75,20 +91,47 @@ export function buildParams(filters, now) {
   if (filters.type && filters.type !== 'all') {
     params.type = filters.type;
   }
-  if (filters.status) {
-    params.status = filters.status;
-  }
-  if (filters.method) {
-    params.method = filters.method;
-  }
-  if (filters.slowerThan) {
-    params.slowerThan = filters.slowerThan;
+  if (requestFiltersApply(filters.type)) {
+    if (filters.status) {
+      params.status = filters.status;
+    }
+    if (filters.method) {
+      params.method = filters.method;
+    }
+    if (filters.slowerThan) {
+      params.slowerThan = filters.slowerThan;
+    }
   }
   const q = (filters.q || '').trim().slice(0, 100);
   if (q) {
     params.q = q;
   }
   return params;
+}
+
+// The numbers and the chart are about requests and follow status, method and duration, not the
+// text search: the same search without type and text, so typing does not ask for them again.
+export function summaryParams(filters, now) {
+  const params = buildParams(filters, now);
+  delete params.q;
+  delete params.type;
+  return params;
+}
+
+const plural = (n, word) => formatNumber(n) + ' ' + word + (n === 1 ? '' : 's');
+
+// "Showing X of Y" when the total is known exactly: a list of requests only, whose filters the
+// numbers above all follow, with nothing estimated. Otherwise how many are on the screen.
+export function listCount(loaded, done, filters, summaryData) {
+  const s = summaryData && summaryData.summary;
+  const ignored = (summaryData && summaryData.filters && summaryData.filters.ignored) || [];
+  const exact = listIsRequests(filters) && !!s && !summaryData.partial && !ignored.length && !(filters.q || '').trim();
+  if (exact) {
+    const total = Math.max(s.total, loaded);
+    return done || loaded >= total ? plural(loaded, 'request') : 'Showing ' + formatNumber(loaded) + ' of ' + plural(total, 'request');
+  }
+  const word = listIsRequests(filters) ? 'request' : 'log';
+  return done ? plural(loaded, word) : plural(loaded, word) + ' loaded';
 }
 
 export function formatCount(n) {
@@ -102,6 +145,14 @@ export function formatCount(n) {
     return (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + 'K';
   }
   return String(n);
+}
+
+// 12,345: for counts that must read exactly (the list counter).
+export function formatNumber(n) {
+  if (typeof n !== 'number' || !isFinite(n)) {
+    return '-';
+  }
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 export function formatDuration(ms) {
@@ -175,6 +226,109 @@ export function formatAxis(ms, step, span) {
   return time;
 }
 
+// The period the numbers cover: "Dec 20, 15:01 – Dec 21, 15:01", or one day: "Dec 21, 14:01 – 15:01".
+export function formatPeriod(from, to) {
+  const a = new Date(from), b = new Date(to);
+  if (isNaN(a.getTime()) || isNaN(b.getTime())) {
+    return '';
+  }
+  const day = d => MONTHS[d.getMonth()] + ' ' + d.getDate();
+  const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+  if (day(a) === day(b) && a.getFullYear() === b.getFullYear()) {
+    return day(a) + ', ' + hm(a) + ' – ' + hm(b);
+  }
+  return day(a) + ', ' + hm(a) + ' – ' + day(b) + ', ' + hm(b);
+}
+
+// The time a bar covers, for its tooltip: "Dec 19, 15:15 – 15:30".
+export function formatRange(ms, step) {
+  const d = new Date(ms);
+  if (isNaN(d.getTime())) {
+    return '-';
+  }
+  const day = MONTHS[d.getMonth()] + ' ' + d.getDate();
+  if (step >= DAY) {
+    return day;
+  }
+  const end = new Date(ms + step);
+  const hm = x => pad(x.getHours()) + ':' + pad(x.getMinutes());
+  return day + ', ' + hm(d) + ' – ' + hm(end);
+}
+
+// Vertical axis: a round maximum and 2 to 4 round steps (whole requests).
+export function yAxis(maxCount) {
+  if (!(maxCount > 0)) {
+    return { max: 1, ticks: [0, 1] };
+  }
+  const raw = maxCount / 3;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = Math.max(1, [1, 2, 5, 10].map(m => m * mag).filter(v => v >= raw)[0]);
+  const max = Math.ceil(maxCount / step) * step;
+  const ticks = [];
+  for (let v = 0; v <= max; v += step) {
+    ticks.push(v);
+  }
+  return { max, ticks };
+}
+
+const TICK_STEPS = [60000, 5 * 60000, 10 * 60000, 15 * 60000, 30 * 60000, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 7 * DAY];
+const localMs = t => t - new Date(t).getTimezoneOffset() * 60000;
+
+// Marks of the time axis at round local times, at most "max" of them. Each has the index of
+// the bar it starts and a label: the time, or the day at midnight.
+export function axisTicks(bars, step, max = 6) {
+  const list = bars || [];
+  if (!list.length) {
+    return [];
+  }
+  for (const every of TICK_STEPS) {
+    if (every < step || every % step !== 0) {
+      continue;
+    }
+    const at = [];
+    list.forEach((b, i) => {
+      if (localMs(b.t) % every === 0) {
+        at.push(i);
+      }
+    });
+    if (at.length && at.length <= max) {
+      return at.map(i => {
+        const d = new Date(list[i].t);
+        const midnight = d.getHours() === 0 && d.getMinutes() === 0;
+        const label = every >= DAY || midnight ? MONTHS[d.getMonth()] + ' ' + d.getDate() : pad(d.getHours()) + ':' + pad(d.getMinutes());
+        return { i, t: list[i].t, label };
+      });
+    }
+  }
+  return [{ i: 0, t: list[0].t, label: formatAxis(list[0].t, step, step * list.length) }];
+}
+
+// Bar heights in pixels: errors at the bottom, the rest on top, never taller than the plot.
+export function chartModel(summary, height) {
+  const bars = (summary && summary.bars) || [];
+  const axis = yAxis(bars.reduce((m, b) => Math.max(m, b.n || 0), 0));
+  return {
+    axis,
+    bars: bars.map(b => {
+      const n = Math.max(0, b.n || 0);
+      const e = Math.min(Math.max(0, b.e || 0), n);
+      const total = n > 0 ? Math.max(2, Math.round((n / axis.max) * height)) : 0;
+      const errorHeight = e > 0 ? Math.min(total, Math.max(2, Math.round((e / n) * total))) : 0;
+      return { t: b.t, n, e, height: total, errorHeight, okHeight: total - errorHeight };
+    }),
+  };
+}
+
+// A message with a stack trace written on one line gets one line per frame.
+export function formatMessage(text) {
+  const s = String(text === undefined || text === null ? '' : text);
+  if (s.indexOf('\n') >= 0) {
+    return s;
+  }
+  const frames = s.match(/\sat\s+\S[^]*?:\d+:\d+/g) || [];
+  return frames.length >= 2 ? s.replace(/\s+at\s+/g, '\n    at ') : s;
+}
+
 export function statusTone(status) {
   if (status >= 500) {
     return 'error';
@@ -195,18 +349,6 @@ export function rowTone(row) {
 // One line of text for the list.
 export function rowText(row) {
   return row.type === 'access' ? String(row.route || '') : String(row.message || '');
-}
-
-// Bars scaled to a height, with the error share of each bar.
-export function chartBars(summary, height) {
-  const bars = (summary && summary.bars) || [];
-  const max = bars.reduce((m, b) => Math.max(m, b.n), 0);
-  return bars.map(b => {
-    const h = max > 0 ? Math.max(b.n > 0 ? 2 : 0, Math.round((b.n / max) * height)) : 0;
-    const errors = Math.min(b.e || 0, b.n);
-    const eh = b.n > 0 ? Math.min(h, Math.max(errors > 0 ? 2 : 0, Math.round((errors / b.n) * h))) : 0;
-    return { t: b.t, n: b.n, e: errors, height: h, errorHeight: eh };
-  });
 }
 
 // What to say about days that are not in the list.
@@ -234,7 +376,23 @@ export function upgradeText(config) {
     return null;
   }
   const days = n => n + (n === 1 ? ' day' : ' days');
-  return 'Your plan shows the last ' + days(config.retentionDays) + ' of logs. ' + config.upgrade.name + ' shows ' + days(config.upgrade.days) + '.';
+  const shown = Number(config.retentionDays) === 1 ? '24 hours' : days(config.retentionDays);
+  return 'Your plan shows the last ' + shown + ' of logs. ' + config.upgrade.name + ' shows ' + days(config.upgrade.days) + '.';
+}
+
+// Under the list, when it reached the oldest log the plan shows.
+// The period goes back as far as the plan allows, so the end of the list is the plan's limit.
+export function reachesPlanLimit(period, retentionDays) {
+  const p = PERIODS.find(x => x.id === period);
+  const days = Number(retentionDays) > 0 ? Number(retentionDays) : 1;
+  return !!p && p.ms >= days * DAY;
+}
+
+export function cutText(config) {
+  if (!config || !config.upgrade) {
+    return null;
+  }
+  return 'That is as far back as your plan goes. ' + config.upgrade.name + ' shows ' + config.upgrade.days + ' days.';
 }
 
 export function errorMessage(err) {
