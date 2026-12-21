@@ -12,7 +12,7 @@ const origin = new Position(0, 0);
 // REST and GraphQL have their own tabs; everything else in the map is an SDK.
 const SDK_KEYS = ['js-browser', 'js-node', 'react', 'js-react-native', 'flutter', 'ios', 'android', 'php'];
 
-const SdkTab = () => {
+const SdkTab = ({ context }) => {
   const [sdk, setSdk] = useState(SDK_KEYS[0]);
   return (
     <>
@@ -32,7 +32,7 @@ const SdkTab = () => {
           );
         })}
       </div>
-      <ConnectDoc key={sdk} doc={LanguageDocMap[sdk]} />
+      <ConnectDoc key={sdk} doc={LanguageDocMap[sdk]} app={context} />
     </>
   );
 };
@@ -88,11 +88,11 @@ const ConnectModal = ({ closeModal, context, initialTab = 'mcp' }) => {
   if (tab === 'mcp') {
     body = <MCPSetup context={context} />;
   } else if (tab === 'sdk') {
-    body = <SdkTab />;
+    body = <SdkTab context={context} />;
   } else if (tab === 'keys') {
     body = <KeysTab context={context} />;
   } else {
-    body = <ConnectDoc key={tab} doc={LanguageDocMap[tab]} />;
+    body = <ConnectDoc key={tab} doc={LanguageDocMap[tab]} app={context} />;
   }
 
   return (
