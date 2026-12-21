@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import AppOverviewCodeEditorBlock from './AppOverviewCodeEditorBlock.react';
+import { fillKeys } from './connectKeys';
 
 // How to reach the app from each client, one entry per SDK/API. Shown in the
 // Connect modal: REST and GraphQL get their own tabs, the rest are the SDKs.
@@ -850,8 +851,9 @@ function deleteObject($objectId) {
   },
 };
 
-// Renders one entry's markdown, with fenced code in the read-only editor.
-export const ConnectDoc = ({ doc }) => (
+// Renders one entry's markdown, with fenced code in the read-only editor and
+// the app's own keys in the snippets.
+export const ConnectDoc = ({ doc, app }) => (
   <ReactMarkdown
     renderers={{
       code: ({ inline, language, value }) =>
@@ -859,6 +861,6 @@ export const ConnectDoc = ({ doc }) => (
           <AppOverviewCodeEditorBlock language={language} value={value} />
         ),
     }}
-    children={doc.content}
+    children={fillKeys(doc.content, app)}
   />
 );
