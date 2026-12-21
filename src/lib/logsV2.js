@@ -14,7 +14,8 @@ export const TYPES = [
   { id: 'system', label: 'System' },
 ];
 
-const HOUR = 3600000;
+const MINUTE = 60000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 export const PERIODS = [
@@ -50,7 +51,15 @@ export const SLOW_OPTIONS = [
 // The list stops growing here; past it, a narrower search or the CSV export.
 export const MAX_LIST_ROWS = 5000;
 
-export const DEFAULT_FILTERS = { type: 'all', period: '24h', status: '', method: '', slowerThan: '', q: '' };
+// period: one of PERIODS (it ends now, or at "end" after the arrows moved it back) or 'custom' (from, to).
+export const DEFAULT_FILTERS = { type: 'all', period: '24h', end: null, from: null, to: null, status: '', method: '', slowerThan: '', q: '' };
+
+// The request filters, as the chips of the filter bar show them.
+export const REQUEST_FILTERS = [
+  { name: 'status', label: 'Status', options: STATUS_OPTIONS },
+  { name: 'method', label: 'Method', options: METHOD_OPTIONS },
+  { name: 'slowerThan', label: 'Duration', options: SLOW_OPTIONS },
+];
 
 // The periods the plan reaches; the others are shown locked.
 export function periodOptions(retentionDays) {
@@ -59,8 +68,179 @@ export function periodOptions(retentionDays) {
 }
 
 export function isPeriodAllowed(period, retentionDays) {
+  if (period === 'custom') {
+    return true; // the range is kept inside the plan when it is made (customWindow)
+  }
   const option = periodOptions(retentionDays).find(p => p.id === period);
   return !!option && !option.locked;
+}
+
+/* The window of time */
+
+const isTime = v => typeof v === 'number' && isFinite(v);
+
+// The oldest moment the plan shows.
+export function planStart(now, retentionDays) {
+  const days = Number(retentionDays) > 0 ? Number(retentionDays) : 1;
+  return now - days * DAY;
+}
+
+// What the list and the numbers look at: a period of PERIODS that ends now, or at "end" after the
+// arrows moved it back, or a custom range. Never past now.
+export function windowOf(filters, now) {
+  const f = filters || {};
+  if (f.period === 'custom' && isTime(f.from) && isTime(f.to) && f.to > f.from) {
+    const to = Math.min(f.to, now);
+    return { from: Math.min(f.from, to - MINUTE), to };
+  }
+  const p = PERIODS.find(x => x.id === f.period) || PERIODS[1];
+  const end = isTime(f.end) && f.end < now ? f.end : now;
+  return { from: end - p.ms, to: end };
+}
+
+// The window ends now: a refresh brings the newest logs.
+export function isLive(filters, now) {
+  return windowOf(filters, now).to >= now - MINUTE;
+}
+
+// The same length, one step earlier (dir -1) or later (dir 1). Later stops at now.
+export function shiftWindow(filters, dir, now) {
+  const w = windowOf(filters, now);
+  const len = w.to - w.from;
+  if (filters.period === 'custom') {
+    let from = w.from + dir * len;
+    let to = w.to + dir * len;
+    if (to > now) {
+      to = now;
+      from = now - len;
+    }
+    return Object.assign({}, filters, { from, to });
+  }
+  // Whole minutes, as the server rounds the window, so the label and the numbers agree.
+  const end = Math.ceil((w.to + dir * len) / MINUTE) * MINUTE;
+  return Object.assign({}, filters, { end: end >= now - MINUTE ? null : end });
+}
+
+// Earlier: something older inside the plan. Later: something newer before now.
+export function canShift(filters, dir, now, retentionDays) {
+  const w = windowOf(filters, now);
+  return dir < 0 ? w.from > planStart(now, retentionDays) + MINUTE : w.to < now - MINUTE;
+}
+
+// A period that ends now, by its name; a custom range as it was chosen; otherwise dates and times.
+export function periodLabel(filters, now) {
+  if (filters.period === 'custom' && isTime(filters.from) && isTime(filters.to)) {
+    return formatSpan(filters.from, filters.to);
+  }
+  if (isLive(filters, now)) {
+    return (PERIODS.find(x => x.id === filters.period) || PERIODS[1]).label;
+  }
+  const w = windowOf(filters, now);
+  return formatSpan(w.from, w.to);
+}
+
+// "Dec 15 – Dec 21" for whole days, otherwise dates and times ("Dec 20, 14:00 – 15:00").
+export function formatSpan(from, to) {
+  const a = new Date(from), b = new Date(to);
+  if (isNaN(a.getTime()) || isNaN(b.getTime())) {
+    return '';
+  }
+  const midnight = d => d.getHours() === 0 && d.getMinutes() === 0;
+  if (midnight(a) && midnight(b) && to - from >= DAY - HOUR) {
+    const last = new Date(to - 1);
+    const day = d => MONTHS[d.getMonth()] + ' ' + d.getDate();
+    return day(a) === day(last) ? day(a) : day(a) + ' – ' + day(last);
+  }
+  return formatPeriod(from, to);
+}
+
+// The duration and the slowest route are kept by the hour: the whole hours they cover, when that is
+// noticeably more than the window (a short or zoomed window); null otherwise.
+export function hourSpan(from, to) {
+  if (!isTime(from) || !isTime(to) || !(to > from)) {
+    return null;
+  }
+  const a = Math.floor(from / HOUR) * HOUR, b = Math.ceil(to / HOUR) * HOUR;
+  return b - a - (to - from) > (to - from) / 10 ? { from: a, to: b } : null;
+}
+
+/* The calendar of the custom range (local time) */
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+export function startOfDay(ms) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function nextDay(ms) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+}
+
+// The 42 days (six weeks, Sunday first) the calendar shows for a month, as local midnights.
+export function monthGrid(year, month) {
+  const first = new Date(year, month, 1).getDay();
+  const days = [];
+  for (let i = 0; i < 42; i++) {
+    days.push(new Date(year, month, 1 - first + i).getTime());
+  }
+  return days;
+}
+
+export function monthLabel(year, month) {
+  return MONTH_NAMES[month] + ' ' + year;
+}
+
+// "14:30" -> minutes after midnight; null when it is not a time of day.
+export function parseClock(text) {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(String(text || ''));
+  if (!m) {
+    return null;
+  }
+  const h = Number(m[1]), mi = Number(m[2]);
+  return h <= 23 && mi <= 59 ? h * 60 + mi : null;
+}
+
+export function formatDay(ms) {
+  const d = new Date(ms);
+  return isNaN(d.getTime()) ? '' : MONTHS[d.getMonth()] + ' ' + d.getDate();
+}
+
+// What one bar of the chart covers: "15-minute bars".
+export function formatStep(step) {
+  if (!(step > 0)) {
+    return '';
+  }
+  if (step % DAY === 0) {
+    return step / DAY + '-day bars';
+  }
+  if (step % HOUR === 0) {
+    return step / HOUR + '-hour bars';
+  }
+  return Math.max(1, Math.round(step / MINUTE)) + '-minute bars';
+}
+
+export function formatClock(ms) {
+  const d = new Date(ms);
+  return pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+// A custom range from the first day at its time to the last day at its time; 23:59 means the end
+// of that day. It starts no earlier than the plan allows. Null when the times are not valid or
+// nothing of it is before now.
+export function customWindow(firstDay, fromClock, lastDay, toClock, now, retentionDays) {
+  const a = parseClock(fromClock), b = parseClock(toClock);
+  if (a === null || b === null || !isTime(firstDay) || !isTime(lastDay)) {
+    return null;
+  }
+  const at = (day, minutes) => {
+    const d = new Date(day);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(minutes / 60), minutes % 60).getTime();
+  };
+  const from = Math.max(at(firstDay, a), Math.ceil(planStart(now, retentionDays) / MINUTE) * MINUTE);
+  const to = b === 23 * 60 + 59 ? nextDay(lastDay) : at(lastDay, b);
+  return Math.min(to, now) - from >= MINUTE ? { period: 'custom', from, to, end: null } : null;
 }
 
 export function widestPeriod(retentionDays) {
@@ -86,8 +266,8 @@ export function listIsRequests(filters) {
 // Query string parameters for /rows and /summary. "now" is fixed when a search starts,
 // so every page of the same search looks at the same period.
 export function buildParams(filters, now) {
-  const period = PERIODS.find(p => p.id === filters.period) || PERIODS[1];
-  const params = { from: now - period.ms, to: now };
+  const w = windowOf(filters, now);
+  const params = { from: w.from, to: w.to };
   if (filters.type && filters.type !== 'all') {
     params.type = filters.type;
   }
@@ -381,11 +561,9 @@ export function upgradeText(config) {
 }
 
 // Under the list, when it reached the oldest log the plan shows.
-// The period goes back as far as the plan allows, so the end of the list is the plan's limit.
-export function reachesPlanLimit(period, retentionDays) {
-  const p = PERIODS.find(x => x.id === period);
-  const days = Number(retentionDays) > 0 ? Number(retentionDays) : 1;
-  return !!p && p.ms >= days * DAY;
+// The window starts where the plan stops, so the end of the list is the plan's limit.
+export function reachesPlanLimit(from, now, retentionDays) {
+  return typeof from === 'number' && from <= planStart(now, retentionDays) + MINUTE;
 }
 
 export function cutText(config) {

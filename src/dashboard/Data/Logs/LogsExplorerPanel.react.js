@@ -12,7 +12,8 @@ import Toolbar from 'components/Toolbar/Toolbar.react';
 import { UpgradeGateButton } from 'components/UpgradeCheckout/UpgradeCheckout.react';
 import { UpgradeGate } from 'lib/upgradeEvents';
 import * as logsV2 from 'lib/logsV2';
-import FilterMenu from 'dashboard/Data/Logs/LogsExplorerFilterMenu.react';
+import PeriodControl from 'dashboard/Data/Logs/LogsExplorerPeriod.react';
+import { AddFilter, FilterChip } from 'dashboard/Data/Logs/LogsExplorerFilters.react';
 import LogsChart from 'dashboard/Data/Logs/LogsExplorerChart.react';
 import styles from 'dashboard/Data/Logs/LogsExplorer.scss';
 
@@ -46,12 +47,13 @@ const Stat = ({ label, value, detail, tone, route }) => (
   </div>
 );
 
-const Overview = ({ state, search }) => {
+const Overview = ({ state, search, onRange }) => {
   const data = state.data;
   const s = (data && data.summary) || null;
   const slow = s && s.slowestRoute;
   const filtered = logsV2.hasAccessOnlyFilter(search.filters);
   const q = (search.filters.q || '').trim();
+  const hours = s && s.total > 0 && data.window ? logsV2.hourSpan(data.window.from, data.window.to) : null;
   return (
     <section className={cx(styles.card, state.loading && styles.dim)}>
       <div className={styles.cardHead}>
@@ -66,17 +68,18 @@ const Overview = ({ state, search }) => {
           tone={s && s.errors > 0 ? 'toneError' : null}
           detail={s && s.total > 0 ? logsV2.formatPercent(s.errorRate) + ' of requests' + (s.errors5xx > 0 ? ', ' + logsV2.formatNumber(s.errors5xx) + ' are 5xx' : '') : 'No requests'}
         />
-        <Stat label="Duration (p95)" value={s && s.total > 0 ? logsV2.formatDuration(s.p95) : '-'} detail="95% of requests took this or less" />
+        <Stat label="Duration (p95)" value={s && s.total > 0 ? logsV2.formatDuration(s.p95) : '-'} detail="95% took this or less" />
         <Stat
           label="Slowest route"
           route
           value={slow ? String(slow.path) : '-'}
-          detail={slow ? 'Average ' + logsV2.formatDuration(slow.avg) + ', slowest ' + logsV2.formatDuration(slow.max) + ', ' + logsV2.formatNumber(slow.count) + ' requests' : 'Not enough requests'}
+          detail={slow ? 'Avg ' + logsV2.formatDuration(slow.avg) + ', max ' + logsV2.formatDuration(slow.max) + ', ' + logsV2.formatNumber(slow.count) + (slow.count === 1 ? ' request' : ' requests') : 'Not enough requests'}
         />
       </div>
-      <LogsChart summary={s} />
+      <LogsChart summary={s} onRange={onRange} />
       {state.error ? <div className={styles.cardNote}>The numbers are temporarily unavailable.</div> : null}
       {data && data.partial ? <div className={styles.cardNote}>The most recent days count only their latest requests: the numbers may be lower than the real ones.</div> : null}
+      {hours ? <div className={styles.cardNote}>{'Duration and slowest route are kept by the hour, so they cover ' + logsV2.formatPeriod(hours.from, hours.to) + '.'}</div> : null}
       {q ? <div className={styles.cardNote}>The text search applies to the list below, not to these numbers.</div> : null}
     </section>
   );
@@ -157,9 +160,9 @@ const UpgradeLine = ({ config, logView, onTrigger, text, bottom }) => {
     return null;
   }
   return (
-    <div className={cx(styles.upgrade, bottom && styles.upgradeBottom)}>
-      <Icon name="b4a-lock-icon" width={14} height={14} fill="#C1E2FF" />
-      <span>{sentence}</span>
+    <div className={cx(styles.banner, bottom && styles.bannerBottom)}>
+      <span className={styles.bannerIcon}><Icon name="b4a-lock-icon" width={14} height={14} /></span>
+      <span className={styles.bannerText}>{sentence}</span>
       <UpgradeGateButton
         gate={UpgradeGate.LOGS_RETENTION}
         plan={config.upgrade.name}
@@ -169,7 +172,7 @@ const UpgradeLine = ({ config, logView, onTrigger, text, bottom }) => {
             onTrigger(open);
           }
           return (
-            <a href="#" className={styles.upgradeLink} onClick={open}>Upgrade to {config.upgrade.name}</a>
+            <a href="#" className={styles.bannerCta} onClick={open}>Upgrade to {config.upgrade.name}</a>
           );
         }}
       />
@@ -220,6 +223,15 @@ const LogsExplorerPanel = ({ app, config }) => {
       e.preventDefault();
     }
     start(Object.assign({}, filters, { q: text }), 'refresh');
+  };
+
+  // A new window of time, from the period control or from the chart.
+  const setWindow = next => start(Object.assign({}, next, { q: text }), 'filters');
+  const zoom = (from, to) => setWindow(Object.assign({}, filters, { period: 'custom', from, to, end: null }));
+
+  const clearFilters = () => {
+    setText('');
+    start(Object.assign({}, filters, { status: '', method: '', slowerThan: '', q: '' }), 'filters');
   };
 
   // The text is applied when typing stops, or at once with Enter.
@@ -406,12 +418,14 @@ const LogsExplorerPanel = ({ app, config }) => {
   const summaryForCount = !summary.loading && summary.key === summaryKey.current ? summary.data : null;
   const busy = list.loading || summary.loading;
   const ioMissing = typeof window.IntersectionObserver !== 'function';
-  const reachedCut = list.done && list.window && (list.window.cut || logsV2.reachesPlanLimit(shownFilters.period, config.retentionDays));
+  const reachedCut = list.done && list.window && (list.window.cut || logsV2.reachesPlanLimit(logsV2.windowOf(shownFilters, search.now).from, search.now, config.retentionDays));
+  const searched = !!(shownFilters.q || '').trim() || logsV2.hasAccessOnlyFilter(shownFilters);
+  const countText = list.loading && !list.rows.length ? 'Loading logs' : logsV2.listCount(list.rows.length, list.done, shownFilters, summaryForCount);
 
   return (
     <div>
       <div className={styles.content}>
-        <div className={styles.filterBar}>
+        <div className={styles.headRow}>
           <div className={styles.segmented} role="tablist" aria-label="Log type">
             {logsV2.TYPES.map(t => (
               <button
@@ -426,18 +440,19 @@ const LogsExplorerPanel = ({ app, config }) => {
               </button>
             ))}
           </div>
-          <FilterMenu
-            label="Period"
-            icon="calendar-outline"
-            showLabel={false}
-            value={filters.period}
-            options={logsV2.periodOptions(config.retentionDays)}
-            onChange={v => change('period', v)}
+          <PeriodControl
+            filters={filters}
+            now={Date.now()}
+            retentionDays={config.retentionDays}
+            canUpgrade={!!config.upgrade}
+            onChange={setWindow}
             onLocked={() => (openUpgrade.current ? openUpgrade.current() : null)}
           />
-          <FilterMenu label="Status" value={filters.status} options={logsV2.STATUS_OPTIONS} onChange={v => change('status', v)} disabled={!requestsView} disabledTitle={REQUEST_FILTERS_TITLE} highlight={!!filters.status} />
-          <FilterMenu label="Method" value={filters.method} options={logsV2.METHOD_OPTIONS} onChange={v => change('method', v)} disabled={!requestsView} disabledTitle={REQUEST_FILTERS_TITLE} highlight={!!filters.method} />
-          <FilterMenu label="Duration" value={filters.slowerThan} options={logsV2.SLOW_OPTIONS} onChange={v => change('slowerThan', v)} disabled={!requestsView} disabledTitle={REQUEST_FILTERS_TITLE} highlight={!!filters.slowerThan} />
+        </div>
+
+        <UpgradeLine config={config} logView onTrigger={open => { openUpgrade.current = open; }} />
+
+        <div className={styles.filterRow}>
           <form
             className={styles.search}
             role="search"
@@ -471,12 +486,15 @@ const LogsExplorerPanel = ({ app, config }) => {
               </button>
             ) : null}
           </form>
+          <AddFilter filters={filters} disabled={!requestsView} disabledTitle={REQUEST_FILTERS_TITLE} onSet={change} />
+          {logsV2.REQUEST_FILTERS.filter(f => filters[f.name]).map(f => (
+            <FilterChip key={f.name} field={f} value={filters[f.name]} disabled={!requestsView} disabledTitle={REQUEST_FILTERS_TITLE} onSet={change} />
+          ))}
+          <span className={styles.resultCount} aria-live="polite">{countText}</span>
         </div>
 
-        <UpgradeLine config={config} logView onTrigger={open => { openUpgrade.current = open; }} />
-
         {requestsView ? (
-          <Overview state={summary} search={search} />
+          <Overview state={summary} search={search} onRange={zoom} />
         ) : (
           <div className={styles.hint}>
             <Icon name="b4a-info-circle" width={14} height={14} />
@@ -497,17 +515,11 @@ const LogsExplorerPanel = ({ app, config }) => {
           </div>
         ))}
         {exporting.message ? <div className={cx(styles.notice, styles.noticeWarn)}><Icon name="b4a-info-circle" width={14} height={14} /><span>{exporting.message}</span></div> : null}
-        {list.error ? <div className={cx(styles.notice, styles.noticeWarn)}><Icon name="b4a-info-circle" width={14} height={14} /><span>{list.error}</span></div> : null}
+        {list.error && list.rows.length ? <div className={cx(styles.notice, styles.noticeWarn)}><Icon name="b4a-info-circle" width={14} height={14} /><span>{list.error}</span></div> : null}
 
         <section className={styles.listCard}>
-          <div className={styles.listTop}>
-            <span className={styles.listCount}>
-              {list.loading && !list.rows.length ? 'Loading logs' : logsV2.listCount(list.rows.length, list.done, shownFilters, summaryForCount)}
-            </span>
-            <span className={styles.listOrder}>Newest first</span>
-          </div>
           <div className={styles.listHead}>
-            <span className={styles.colTime}>Time</span>
+            <span className={styles.colTime} title="Newest first">Time<span className={styles.sortMark}>↓</span></span>
             <span className={styles.colType}>Type</span>
             {requestCols ? <span className={styles.colStatus}>Status</span> : null}
             {requestCols ? <span className={styles.colMethod}>Method</span> : null}
@@ -519,14 +531,29 @@ const LogsExplorerPanel = ({ app, config }) => {
             <div className={styles.listFoot}><Spinner /><span>Loading logs...</span></div>
           ) : null}
 
-          {!list.loading && !list.error && !list.rows.length && list.done ? (
+          {!list.loading && !list.rows.length && list.done ? (
             <div className={styles.empty}>
-              <B4aEmptyState
-                title="No logs for this search"
-                description="Try a wider period or fewer filters. Requests, console output and errors of your app show up here."
-                cta="Learn more"
-                action={DOCS_URL}
-              />
+              {list.error ? (
+                <B4aEmptyState title="Logs are unavailable right now" description={list.error} cta="Try again" action={refresh} />
+              ) : searched ? (
+                <B4aEmptyState
+                  title="No logs match this search"
+                  description="Nothing in this period matches the search or the filters. Try a longer period, or clear the filters."
+                  cta={logsV2.hasAccessOnlyFilter(shownFilters) ? 'Clear filters' : 'Clear search'}
+                  action={clearFilters}
+                  secondaryCta="Refresh"
+                  secondaryAction={refresh}
+                />
+              ) : (
+                <B4aEmptyState
+                  title="No logs in this period"
+                  description="Requests, console output and errors of your app show up here. New logs can take a few minutes to arrive."
+                  cta="Refresh"
+                  action={refresh}
+                  secondaryCta="Learn more"
+                  secondaryAction={DOCS_URL}
+                />
+              )}
             </div>
           ) : null}
 

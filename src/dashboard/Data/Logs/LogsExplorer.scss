@@ -61,15 +61,73 @@ $server-error-colour: #FF4444;
   opacity: 0.5;
 }
 
-/* Filter bar: one row, the search takes what is left */
+/* Rows above the numbers: type and period; then search, filters and the count */
 
-// One row; on a narrow screen the search (and only it) moves to its own row.
-.filterBar {
+@mixin control {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  color: $white;
+  font-size: 13px;
+  white-space: nowrap;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+  cursor: pointer;
+
+  svg {
+    flex: 0 0 auto;
+    fill: $muted;
+  }
+
+  &:hover {
+    border-color: $control-hover;
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-color: $light-blue;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.2);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+
+    &:hover {
+      border-color: $control-border;
+    }
+  }
+}
+
+.headRow {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+// One row: the search keeps a useful width, the chips follow it and the count goes to the right.
+.filterRow {
+  display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   margin-bottom: 16px;
+}
+
+.resultCount {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  padding-left: 8px;
+  color: $muted;
+  font-size: 13px;
+  @include ellipsis;
 }
 
 .segmented {
@@ -113,46 +171,6 @@ $server-error-colour: #FF4444;
   flex: 0 0 auto;
 }
 
-.menuTrigger {
-  @include buttonReset;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 10px 0 12px;
-  color: $white;
-  font-size: 13px;
-  white-space: nowrap;
-  background: $control-bg;
-  border: 1px solid $control-border;
-  border-radius: 6px;
-  cursor: pointer;
-
-  svg {
-    flex: 0 0 auto;
-    fill: $muted;
-  }
-
-  &:hover {
-    border-color: $control-hover;
-  }
-
-  &:focus-visible {
-    outline: none;
-    border-color: $light-blue;
-    box-shadow: 0 0 0 2px rgba($light-blue, 0.2);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
-
-    &:hover {
-      border-color: $control-border;
-    }
-  }
-}
-
 .menuOpen {
   border-color: $light-blue;
 
@@ -165,26 +183,57 @@ $server-error-colour: #FF4444;
   transition: transform 0.15s;
 }
 
-.menuLabel {
-  color: $white;
-}
-
 .menuValue {
   font-weight: 500;
 }
 
-.menuSet {
-  background: rgba($old-blue, 0.14);
-  border-color: rgba($old-blue, 0.55);
+.chevronLeft {
+  transform: rotate(90deg);
+}
 
-  &:hover {
-    border-color: $old-blue;
+.chevronRight {
+  transform: rotate(-90deg);
+}
+
+/* Period: arrows on both sides of the menu */
+
+.period {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.periodTrigger {
+  @include control;
+  border-radius: 0;
+}
+
+.periodStep {
+  @include control;
+  justify-content: center;
+  width: 34px;
+  padding: 0;
+
+  svg {
+    fill: $light-blue;
   }
 }
 
-.menuSet .menuValue {
-  color: $light-blue;
+.periodStepFirst {
+  border-right: none;
+  border-radius: 6px 0 0 6px;
 }
+
+.periodStepLast {
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+}
+
+.periodStepLocked svg {
+  fill: $cta-green;
+}
+
+/* Menus */
 
 .menuList {
   position: absolute;
@@ -199,6 +248,15 @@ $server-error-colour: #FF4444;
   border: 1px solid $regal-blue;
   border-radius: 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.menuRight {
+  right: 0;
+  left: auto;
 }
 
 .menuItem {
@@ -225,6 +283,20 @@ $server-error-colour: #FF4444;
   color: $faint;
 }
 
+.menuItemDivider {
+  position: relative;
+  margin-top: 9px;
+
+  &::before {
+    position: absolute;
+    top: -5px;
+    right: 4px;
+    left: 4px;
+    border-top: 1px solid rgba($light-blue, 0.12);
+    content: '';
+  }
+}
+
 .menuCheck {
   display: inline-flex;
   flex: 0 0 12px;
@@ -247,12 +319,342 @@ $server-error-colour: #FF4444;
   }
 }
 
+.menuMore {
+  display: inline-flex;
+  margin-left: 12px;
+
+  svg {
+    fill: $muted;
+  }
+}
+
+.menuHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  padding: 4px 8px 8px 4px;
+  color: $muted;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid rgba($light-blue, 0.08);
+}
+
+.menuBack {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  svg {
+    fill: $light-blue;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.menuIcon {
+  flex: 0 0 auto;
+}
+
+/* Filters as chips */
+
+.addFilter {
+  @include control;
+  padding: 0 12px;
+  color: $light-blue;
+  border-style: dashed;
+
+  svg {
+    fill: $light-blue;
+  }
+}
+
+.chip {
+  display: inline-flex;
+  align-items: stretch;
+  height: 36px;
+  background: rgba($old-blue, 0.14);
+  border: 1px solid rgba($old-blue, 0.55);
+  border-radius: 6px;
+}
+
+.chipMain {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 11px;
+  color: $white;
+  font-size: 13px;
+  white-space: nowrap;
+  border-radius: 6px 0 0 6px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.35);
+  }
+}
+
+.chipName {
+  color: rgba($light-blue, 0.8);
+}
+
+.chipValue {
+  font-weight: 600;
+}
+
+.chipRemove {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  border-radius: 0 6px 6px 0;
+  cursor: pointer;
+
+  svg {
+    fill: $light-blue;
+  }
+
+  &:hover {
+    background: rgba($old-blue, 0.25);
+  }
+}
+
+// A filter that does not apply to this type of log.
+.chipOff {
+  background: transparent;
+  border-style: dashed;
+  opacity: 0.5;
+
+  .chipMain {
+    cursor: not-allowed;
+  }
+
+  .chipValue {
+    text-decoration: line-through;
+  }
+}
+
+/* Calendar of the custom range */
+
+.calendar {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 292px;
+  padding: 12px;
+  background: $dark;
+  border: 1px solid $regal-blue;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.calHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.calMonth {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.calNav {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+
+  svg {
+    fill: $light-blue;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.3;
+    background: none;
+  }
+}
+
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+}
+
+.calWeekday {
+  padding: 4px 0;
+  color: $faint;
+  font-size: 11px;
+  text-align: center;
+}
+
+.calDay {
+  @include buttonReset;
+  height: 30px;
+  color: $white;
+  font-size: 12.5px;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba($light-blue, 0.1);
+  }
+
+  &:disabled {
+    color: rgba($light-grey, 0.25);
+    cursor: default;
+    background: none;
+  }
+}
+
+.calDayOutside {
+  color: $faint;
+}
+
+.calDayToday {
+  box-shadow: inset 0 0 0 1px rgba($light-blue, 0.35);
+}
+
+.calDayIn {
+  background: rgba($old-blue, 0.16);
+  border-radius: 0;
+}
+
+.calDayEdge,
+.calDayEdge:hover {
+  color: $white;
+  font-weight: 600;
+  background: $old-blue;
+}
+
+.calFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.calField {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.calFieldName {
+  grid-column: 1 / -1;
+  color: $muted;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.calFieldDay {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.calTime {
+  width: 62px;
+  height: 30px;
+  padding: 0 8px;
+  color: $white;
+  font-size: 13px;
+  text-align: center;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+  outline: none;
+
+  &:focus {
+    border-color: $light-blue;
+  }
+}
+
+.calTimeBad,
+.calTimeBad:focus {
+  border-color: $error-red;
+}
+
+.calActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba($light-blue, 0.08);
+}
+
+.calHint {
+  flex: 1 1 auto;
+  color: $faint;
+  font-size: 11px;
+}
+
+// The buttons of the empty states of the dashboard.
+.buttonPrimary,
+.buttonSecondary {
+  @include buttonReset;
+  height: 30px;
+  padding: 0 14px;
+  color: $white;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.buttonPrimary {
+  background: $cta-green;
+
+  &:hover {
+    background: #13A39A;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+    background: $cta-green;
+  }
+}
+
+.buttonSecondary {
+  border: 1px solid $light-grey;
+
+  &:hover {
+    background: rgba($white, 0.1);
+  }
+}
+
 .search {
   position: relative;
   display: flex;
-  flex: 1 1 200px;
+  flex: 0 1 360px;
   align-items: center;
-  min-width: 160px;
+  min-width: 180px;
   margin: 0;
 }
 
@@ -318,33 +720,60 @@ $server-error-colour: #FF4444;
   }
 }
 
-/* Upgrade, notices and hints */
+/* Plan banner, notices and hints */
 
-.upgrade {
+.banner {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin-bottom: 16px;
-  padding: 10px 16px;
-  color: rgba($white, 0.85);
+  padding: 9px 12px 9px 10px;
+  color: rgba($white, 0.9);
   font-size: 13px;
-  border: 1px solid rgba($regal-blue, 0.6);
+  background: rgba($old-blue, 0.07);
+  border: 1px solid rgba($old-blue, 0.3);
   border-radius: 8px;
 }
 
-.upgradeBottom {
-  margin-top: 16px;
+.bannerBottom {
+  margin: 16px 0 0;
 }
 
-.upgradeLink {
+.bannerIcon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  background: rgba($old-blue, 0.16);
+  border-radius: 50%;
+
+  svg {
+    fill: $light-blue;
+  }
+}
+
+.bannerText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bannerCta {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  text-decoration: none;
   color: $cta-green;
+  font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
+  border: 1px solid rgba($cta-green, 0.6);
+  border-radius: 6px;
 
   &:hover {
     color: $cta-green;
-    text-decoration: underline;
+    text-decoration: none;
+    background: rgba($cta-green, 0.1);
   }
 }
 
@@ -472,19 +901,42 @@ $server-error-colour: #FF4444;
 
 .chartHead {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   color: $muted;
   font-size: 12px;
 }
 
 .chartTitle {
+  color: $white;
+  font-size: 13px;
   font-weight: 600;
+}
+
+.chartStep {
+  color: $faint;
+}
+
+.chartFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding-left: 44px;
+  color: $muted;
+  font-size: 12px;
+}
+
+.chartHint {
+  color: $faint;
+  @include ellipsis;
 }
 
 .legend {
   display: inline-flex;
+  flex: 0 0 auto;
   gap: 16px;
 }
 
@@ -512,6 +964,11 @@ $server-error-colour: #FF4444;
 
 .chartBody {
   position: relative;
+  user-select: none;
+}
+
+.chartZoomable .hitArea {
+  cursor: crosshair;
 }
 
 .chartSvg {
@@ -547,8 +1004,20 @@ $server-error-colour: #FF4444;
   opacity: 0.45;
 }
 
-.hoverBand {
-  fill: rgba($light-blue, 0.06);
+// The bar under the pointer.
+.hoverLine {
+  stroke: rgba($light-blue, 0.55);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+// The bars being dragged across.
+.brush {
+  fill: rgba($old-blue, 0.12);
+  stroke: rgba($old-blue, 0.5);
+  stroke-width: 1;
+  pointer-events: none;
 }
 
 .hitArea {
@@ -557,13 +1026,20 @@ $server-error-colour: #FF4444;
 
 .chartEmpty {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 72px;
+  gap: 4px;
+  height: 120px;
   color: $muted;
   font-size: 13px;
   border: 1px dashed $card-border;
   border-radius: 6px;
+}
+
+.chartEmptyTitle {
+  color: $white;
+  font-weight: 600;
 }
 
 .tooltip {
@@ -605,29 +1081,18 @@ $server-error-colour: #FF4444;
   overflow: hidden;
 }
 
-.listTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-}
-
-.listCount {
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.listOrder {
-  color: $muted;
-  font-size: 12px;
-}
-
 .listHead,
 .rowLine {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 0 16px;
+}
+
+// Newest first.
+.sortMark {
+  margin-left: 4px;
+  color: $faint;
 }
 
 // Like the header bar of the Database browser.

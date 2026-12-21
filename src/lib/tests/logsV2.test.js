@@ -210,13 +210,103 @@ describe('errors', () => {
 });
 
 describe('plan limit', () => {
-  it('the list ends at the plan limit only when the period goes back that far', () => {
-    expect(logsV2.reachesPlanLimit('24h', 1)).toBe(true);
-    expect(logsV2.reachesPlanLimit('1h', 1)).toBe(false);
-    expect(logsV2.reachesPlanLimit('3d', 7)).toBe(false);
-    expect(logsV2.reachesPlanLimit('7d', 7)).toBe(true);
-    expect(logsV2.reachesPlanLimit('28d', 28)).toBe(true);
-    expect(logsV2.reachesPlanLimit('24h', undefined)).toBe(true);
-    expect(logsV2.reachesPlanLimit('nope', 7)).toBe(false);
+  const DAY = 24 * 3600000;
+  it('the list ends at the plan limit only when the window starts where the plan stops', () => {
+    const now = new Date(2026, 11, 21, 15, 48).getTime();
+    expect(logsV2.reachesPlanLimit(now - DAY, now, 1)).toBe(true);
+    expect(logsV2.reachesPlanLimit(now - 3600000, now, 1)).toBe(false);
+    expect(logsV2.reachesPlanLimit(now - 3 * DAY, now, 7)).toBe(false);
+    expect(logsV2.reachesPlanLimit(now - 7 * DAY, now, 7)).toBe(true);
+    expect(logsV2.reachesPlanLimit(now - DAY, now, undefined)).toBe(true);
+    expect(logsV2.reachesPlanLimit(undefined, now, 7)).toBe(false);
+  });
+});
+
+describe('window of time', () => {
+  const HOUR = 3600000;
+  const DAY = 24 * HOUR;
+  const now = new Date(2026, 11, 21, 15, 48).getTime();
+  const base = Object.assign({}, logsV2.DEFAULT_FILTERS);
+  const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
+
+  it('a period ends now, or where the arrows left it', () => {
+    expect(logsV2.windowOf(base, now)).toEqual({ from: now - DAY, to: now });
+    expect(logsV2.windowOf(Object.assign({}, base, { end: now - DAY }), now)).toEqual({ from: now - 2 * DAY, to: now - DAY });
+    expect(logsV2.windowOf(Object.assign({}, base, { end: now + DAY }), now)).toEqual({ from: now - DAY, to: now });
+    expect(logsV2.buildParams(Object.assign({}, base, { period: '1h', end: now - HOUR }), now)).toMatchObject({ from: now - 2 * HOUR, to: now - HOUR });
+  });
+
+  it('a custom range keeps its dates, never past now', () => {
+    const custom = Object.assign({}, base, { period: 'custom', from: at(20, 14), to: at(20, 15) });
+    expect(logsV2.windowOf(custom, now)).toEqual({ from: at(20, 14), to: at(20, 15) });
+    expect(logsV2.windowOf(Object.assign({}, custom, { to: at(22) }), now)).toEqual({ from: at(20, 14), to: now });
+    expect(logsV2.buildParams(custom, now)).toMatchObject({ from: at(20, 14), to: at(20, 15) });
+  });
+
+  it('the arrows move the window by its length, and stop at now and at the plan', () => {
+    const back = logsV2.shiftWindow(base, -1, now);
+    expect(back.end).toBe(now - DAY);
+    expect(logsV2.isLive(back, now)).toBe(false);
+    expect(logsV2.shiftWindow(back, 1, now).end).toBe(null);
+    expect(logsV2.canShift(base, 1, now, 7)).toBe(false);
+    expect(logsV2.canShift(back, 1, now, 7)).toBe(true);
+    expect(logsV2.canShift(base, -1, now, 7)).toBe(true);
+    expect(logsV2.canShift(base, -1, now, 1)).toBe(false);
+    const custom = Object.assign({}, base, { period: 'custom', from: at(20, 14), to: at(20, 15) });
+    expect(logsV2.shiftWindow(custom, -1, now)).toMatchObject({ from: at(20, 13), to: at(20, 14) });
+    const late = Object.assign({}, base, { period: 'custom', from: at(21, 14), to: at(21, 15) });
+    expect(logsV2.shiftWindow(late, 1, now)).toMatchObject({ from: now - HOUR, to: now });
+  });
+
+  it('names a live period by the menu and any other window by its dates', () => {
+    expect(logsV2.periodLabel(base, now)).toBe('Last 24 hours');
+    expect(logsV2.periodLabel(Object.assign({}, base, { period: '1h', end: at(20, 15) }), now)).toBe('Dec 20, 14:00 – 15:00');
+    expect(logsV2.periodLabel(Object.assign({}, base, { period: 'custom', from: at(15), to: at(22) }), now)).toBe('Dec 15 – Dec 21');
+    expect(logsV2.periodLabel(Object.assign({}, base, { period: 'custom', from: at(20), to: at(21) }), now)).toBe('Dec 20');
+    expect(logsV2.formatSpan(at(19, 15, 48), at(20, 15, 48))).toBe('Dec 19, 15:48 – Dec 20, 15:48');
+  });
+});
+
+describe('hours of the duration and the routes', () => {
+  const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
+  it('names the whole hours only when they are noticeably more than the window', () => {
+    const span = logsV2.hourSpan(at(19, 14, 10), at(19, 14, 21));
+    expect(span.to - span.from).toBe(3600000);
+    expect(span.from).toBeLessThanOrEqual(at(19, 14, 10));
+    expect(logsV2.hourSpan(at(19, 14), at(19, 15))).toBe(null);
+    expect(logsV2.hourSpan(at(20, 16, 38), at(21, 16, 38))).toBe(null);
+    expect(logsV2.hourSpan(undefined, at(21))).toBe(null);
+  });
+});
+
+describe('calendar', () => {
+  const now = new Date(2026, 11, 21, 15, 48).getTime();
+  const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
+
+  it('shows six weeks from the Sunday before the first day', () => {
+    const grid = logsV2.monthGrid(2026, 11);
+    expect(grid.length).toBe(42);
+    expect(new Date(grid[0]).getDay()).toBe(0);
+    expect(grid.indexOf(at(1))).toBe(new Date(2026, 11, 1).getDay());
+    expect(logsV2.monthLabel(2026, 11)).toBe('December 2026');
+  });
+
+  it('reads times of day', () => {
+    expect(logsV2.parseClock('14:30')).toBe(14 * 60 + 30);
+    expect(logsV2.parseClock(' 9:05 ')).toBe(9 * 60 + 5);
+    expect(logsV2.parseClock('24:00')).toBe(null);
+    expect(logsV2.parseClock('12:60')).toBe(null);
+    expect(logsV2.parseClock('noon')).toBe(null);
+    expect(logsV2.formatClock(at(20, 7, 5))).toBe('07:05');
+  });
+
+  it('makes a custom range: 23:59 ends the day, the start stays inside the plan, empty ranges are refused', () => {
+    expect(logsV2.customWindow(at(15), '00:00', at(21), '23:59', now, 28)).toEqual({ period: 'custom', from: at(15), to: at(22), end: null });
+    expect(logsV2.customWindow(at(20), '14:00', at(20), '15:00', now, 28)).toEqual({ period: 'custom', from: at(20, 14), to: at(20, 15), end: null });
+    const clamped = logsV2.customWindow(at(10), '00:00', at(20), '23:59', now, 7);
+    expect(clamped.from).toBe(Math.ceil((now - 7 * 24 * 3600000) / 60000) * 60000);
+    expect(logsV2.customWindow(at(20), '15:00', at(20), '15:00', now, 28)).toBe(null);
+    expect(logsV2.customWindow(at(22), '00:00', at(23), '23:59', now, 28)).toBe(null);
+    expect(logsV2.customWindow(at(20), '25:00', at(20), '15:00', now, 28)).toBe(null);
   });
 });
