@@ -56,6 +56,66 @@ $server-error-colour: #FF4444;
   }
 }
 
+// Next to the refresh button: how fresh the list is, or how many logs are waiting.
+.toolbarNote,
+.toolbarFresh {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  margin: 0 8px 0 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.toolbarNote {
+  color: $muted;
+}
+
+.toolbarFresh {
+  padding: 0 10px;
+  color: $cta-green;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid rgba($cta-green, 0.6);
+  border-radius: 5px;
+
+  &:hover {
+    color: $cta-green;
+    text-decoration: none;
+    background: rgba($cta-green, 0.1);
+  }
+}
+
+// First line of the list when logs arrived after it was loaded.
+.freshBar {
+  @include buttonReset;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  color: $white;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba($cta-green, 0.1);
+  border-bottom: 1px solid rgba($cta-green, 0.35);
+
+  svg {
+    fill: $cta-green;
+  }
+
+  &:hover {
+    background: rgba($cta-green, 0.18);
+  }
+}
+
+.freshAction {
+  color: $cta-green;
+}
+
 .toolbarButtonDisabled {
   cursor: not-allowed;
   opacity: 0.5;

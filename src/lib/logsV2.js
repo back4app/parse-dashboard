@@ -531,6 +531,58 @@ export function rowText(row) {
   return row.type === 'access' ? String(row.route || '') : String(row.message || '');
 }
 
+/* New logs while the screen is open */
+
+export const FRESH_POLL_MS = 15000;
+export const FRESH_IDLE_MS = 10 * MINUTE;
+
+// The time after which a log is new: the newest one on the screen, or shortly before the list was loaded.
+export function freshSince(rows, loadedAt) {
+  const first = rows && rows[0];
+  return first && typeof first.t === 'number' ? first.t : loadedAt - MINUTE;
+}
+
+// What the list is filtered by, without the window: the count of new logs has its own start.
+export function freshParams(filters, now, since) {
+  const params = buildParams(filters, now);
+  delete params.from;
+  delete params.to;
+  params.since = since;
+  return params;
+}
+
+export function freshLabel(count, more) {
+  if (!(count > 0)) {
+    return null;
+  }
+  return more ? formatNumber(count) + '+ new logs' : plural(count, 'new log');
+}
+
+// How long ago the list was last known to be complete.
+export function agoLabel(at, now) {
+  if (typeof at !== 'number' || !isFinite(at)) {
+    return '';
+  }
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 10) {
+    return 'Updated just now';
+  }
+  if (s < 60) {
+    return 'Updated ' + Math.floor(s / 10) * 10 + ' s ago';
+  }
+  if (s < 3600) {
+    return 'Updated ' + Math.floor(s / 60) + ' min ago';
+  }
+  return 'Updated ' + Math.floor(s / 3600) + ' h ago';
+}
+
+// Days the numbers say are too big to read at once: asked for as soon as the period shows them,
+// not only when the list scrolls down to them.
+export function preparingDays(summaryData) {
+  const days = (summaryData && summaryData.days) || [];
+  return days.filter(d => d && d.source === 'preparing').map(d => d.day);
+}
+
 // What to say about days that are not in the list.
 export function gapMessage(gaps) {
   const list = gaps || [];
@@ -538,7 +590,7 @@ export function gapMessage(gaps) {
   const failed = list.filter(g => g.state === 'failed');
   const out = [];
   if (preparing.length) {
-    out.push({ kind: 'preparing', days: preparing, text: 'Preparing the access logs of ' + preparing.join(', ') + '. This takes a few minutes for busy days; the list updates by itself.' });
+    out.push({ kind: 'preparing', days: preparing, text: 'Preparing the access logs of ' + preparing.join(', ') + '. This takes a few minutes for busy days; this page updates by itself.' });
   }
   if (failed.some(g => g.source === 'recent')) {
     out.push({ kind: 'failed', text: 'The most recent logs could not be loaded right now. Older logs are shown; try again in a moment.' });
@@ -633,6 +685,10 @@ export function fetchRows(app, params, cursor) {
 
 export function fetchLocked(app) {
   return axios.get(base(app) + '/locked', { withCredentials: true }).then(r => r.data);
+}
+
+export function fetchFresh(app, params) {
+  return axios.get(base(app) + '/fresh', { withCredentials: true, params }).then(r => r.data);
 }
 
 export function prepareDays(app, days) {

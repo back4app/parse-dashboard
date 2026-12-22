@@ -310,3 +310,45 @@ describe('calendar', () => {
     expect(logsV2.customWindow(at(20), '25:00', at(20), '15:00', now, 28)).toBe(null);
   });
 });
+
+describe('new logs while the screen is open', () => {
+  const now = Date.UTC(2026, 11, 22, 14, 0, 0);
+
+  it('counts from the newest log on the screen, or from a minute before the list was loaded', () => {
+    expect(logsV2.freshSince([{ t: 500 }, { t: 400 }], now)).toBe(500);
+    expect(logsV2.freshSince([], now)).toBe(now - 60000);
+    expect(logsV2.freshSince(undefined, now)).toBe(now - 60000);
+  });
+
+  it('asks with the filters of the list and its own start, not the window', () => {
+    const filters = Object.assign({}, logsV2.DEFAULT_FILTERS, { type: 'access', status: 'errors', method: 'POST', q: ' boom ' });
+    expect(logsV2.freshParams(filters, now, 123)).toEqual({ type: 'access', status: 'errors', method: 'POST', q: 'boom', since: 123 });
+    expect(logsV2.freshParams(logsV2.DEFAULT_FILTERS, now, 5)).toEqual({ since: 5 });
+    // Request filters do not apply to the other types.
+    expect(logsV2.freshParams(Object.assign({}, logsV2.DEFAULT_FILTERS, { type: 'error', status: 'errors' }), now, 5)).toEqual({ type: 'error', since: 5 });
+  });
+
+  it('says how many, and nothing when there is none', () => {
+    expect(logsV2.freshLabel(0, false)).toBe(null);
+    expect(logsV2.freshLabel(undefined, false)).toBe(null);
+    expect(logsV2.freshLabel(1, false)).toBe('1 new log');
+    expect(logsV2.freshLabel(12, false)).toBe('12 new logs');
+    expect(logsV2.freshLabel(100, true)).toBe('100+ new logs');
+  });
+
+  it('says how long ago the list was complete', () => {
+    expect(logsV2.agoLabel(now, now)).toBe('Updated just now');
+    expect(logsV2.agoLabel(now - 9000, now)).toBe('Updated just now');
+    expect(logsV2.agoLabel(now - 25000, now)).toBe('Updated 20 s ago');
+    expect(logsV2.agoLabel(now - 59000, now)).toBe('Updated 50 s ago');
+    expect(logsV2.agoLabel(now - 61000, now)).toBe('Updated 1 min ago');
+    expect(logsV2.agoLabel(now - 3 * 3600000, now)).toBe('Updated 3 h ago');
+    expect(logsV2.agoLabel(now + 5000, now)).toBe('Updated just now');
+    expect(logsV2.agoLabel(null, now)).toBe('');
+  });
+
+  it('finds the big days in the numbers, before the list reaches them', () => {
+    expect(logsV2.preparingDays(null)).toEqual([]);
+    expect(logsV2.preparingDays({ days: [{ day: '2026-12-21', source: 'recent' }, { day: '2026-12-19', source: 'preparing' }, { day: '2026-12-18', source: 'preparing' }, { day: '2026-12-17', source: 'derived' }] })).toEqual(['2026-12-19', '2026-12-18']);
+  });
+});

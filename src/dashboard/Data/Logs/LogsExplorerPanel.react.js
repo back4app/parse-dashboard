@@ -19,6 +19,7 @@ import styles from 'dashboard/Data/Logs/LogsExplorer.scss';
 
 const PREPARE_POLL_MS = 10000;
 const PREPARE_MAX_POLLS = 60;
+const AGO_TICK_MS = 5000;
 const AUTO_CONTINUE = 5;
 const EMPTY_LOADS_BEFORE_ASKING = 3;
 const SCROLL_AHEAD = 600; // px: the next page loads when the end of the list is this close to the screen
@@ -180,6 +181,19 @@ const UpgradeLine = ({ config, logView, onTrigger, text, bottom }) => {
   );
 };
 
+// Its own clock, so the list is not drawn again every few seconds.
+const UpdatedAgo = ({ at }) => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), AGO_TICK_MS);
+    return () => clearInterval(timer);
+  }, [at]);
+  return <span className={styles.toolbarNote}>{logsV2.agoLabel(at, now)}</span>;
+};
+
+const NO_FRESH = { count: 0, more: false };
+
 const EMPTY_LIST = { loading: true, rows: [], cursor: null, done: false, gaps: [], window: null, error: null, more: false, emptyLoads: 0, capped: false };
 
 const LogsExplorerPanel = ({ app, config }) => {
@@ -191,6 +205,11 @@ const LogsExplorerPanel = ({ app, config }) => {
   const [openRow, setOpenRow] = useState(null);
   const [exporting, setExporting] = useState({ busy: false, message: null });
   const [inView, setInView] = useState(false);
+  const [fresh, setFresh] = useState(NO_FRESH);
+  const [asOf, setAsOf] = useState(null);
+  const [summaryTick, setSummaryTick] = useState(0);
+  const active = useRef(Date.now());
+  const summaryPolls = useRef(0);
   const run = useRef(0);
   const summaryRun = useRef(0);
   const summaryKey = useRef(null);
@@ -206,6 +225,7 @@ const LogsExplorerPanel = ({ app, config }) => {
   const start = useCallback((next, reason) => {
     if (reason !== 'poll') {
       polls.current = 0;
+      summaryPolls.current = 0;
     }
     setFilters(next);
     setSearch(prev => ({ filters: next, now: Date.now(), n: prev.n + 1, reason }));
@@ -263,30 +283,37 @@ const LogsExplorerPanel = ({ app, config }) => {
     });
   }, [app]);
 
+  // The numbers are about requests and do not follow the text: typing does not ask for them again.
+  const loadSummary = useCallback((s, quiet) => {
+    if (!logsV2.requestFiltersApply(s.filters.type)) {
+      return;
+    }
+    const sp = logsV2.summaryParams(s.filters, s.now);
+    const key = [sp.from, sp.to, sp.status, sp.method, sp.slowerThan].map(v => (typeof v === 'number' ? Math.ceil(v / 60000) : v)).join('|');
+    if (key === summaryKey.current && s.reason === 'text' && !quiet) {
+      return;
+    }
+    summaryKey.current = key;
+    const sid = ++summaryRun.current;
+    if (!quiet) {
+      setSummary(prev => ({ loading: true, data: prev.data, key: prev.key, error: false }));
+    }
+    logsV2.fetchSummary(app, sp).then(
+      data => (summaryRun.current === sid ? setSummary({ loading: false, data, key, error: false }) : null),
+      () => (summaryRun.current === sid ? setSummary(prev => (quiet && prev.data ? prev : { loading: false, data: null, key, error: true })) : null)
+    );
+  }, [app]);
+
   useEffect(() => {
     const id = ++run.current;
     const quiet = search.reason === 'poll';
     const params = logsV2.buildParams(search.filters, search.now);
     if (!quiet) {
       setOpenRow(null);
+      setFresh(NO_FRESH);
       setList(prev => Object.assign({}, prev, { loading: true, error: null }));
     }
-    // The numbers are about requests and do not follow the text: typing does not ask for them again.
-    if (logsV2.requestFiltersApply(search.filters.type)) {
-      const sp = logsV2.summaryParams(search.filters, search.now);
-      const key = [sp.from, sp.to, sp.status, sp.method, sp.slowerThan].map(v => (typeof v === 'number' ? Math.ceil(v / 60000) : v)).join('|');
-      if (key !== summaryKey.current || search.reason !== 'text') {
-        summaryKey.current = key;
-        const sid = ++summaryRun.current;
-        if (!quiet) {
-          setSummary(prev => ({ loading: true, data: prev.data, key: prev.key, error: false }));
-        }
-        logsV2.fetchSummary(app, sp).then(
-          data => (summaryRun.current === sid ? setSummary({ loading: false, data, key, error: false }) : null),
-          () => (summaryRun.current === sid ? setSummary({ loading: false, data: null, key, error: true }) : null)
-        );
-      }
-    }
+    loadSummary(search, quiet);
     loadPages(id, params, null, { rows: [], gaps: [], window: null }, 0).then(
       page => {
         if (!page) {
@@ -294,10 +321,97 @@ const LogsExplorerPanel = ({ app, config }) => {
         }
         const rows = page.rows.slice(0, logsV2.MAX_LIST_ROWS);
         setList({ loading: false, rows, cursor: page.cursor, done: page.done, gaps: page.gaps, window: page.window, error: null, more: false, emptyLoads: 0, capped: page.rows.length >= logsV2.MAX_LIST_ROWS && !page.done });
+        if (!quiet) {
+          setAsOf(Date.now());
+        }
       },
       err => (run.current === id ? setList(Object.assign({}, EMPTY_LIST, { loading: false, done: true, error: logsV2.errorMessage(err) })) : null)
     );
-  }, [search, app, loadPages]);
+  }, [search, app, loadPages, loadSummary]);
+
+  // Big days the numbers know about before the list reaches them: ask for them as soon as the period
+  // shows them, and look at the numbers again (not the list, which would lose its place).
+  const summaryDays = !summary.loading && summary.key === summaryKey.current ? logsV2.preparingDays(summary.data).join(',') : '';
+  useEffect(() => {
+    if (!summaryDays || summaryPolls.current >= PREPARE_MAX_POLLS) {
+      return undefined;
+    }
+    const wanted = summaryDays.split(',').filter(d => !prepared.current[d]);
+    if (wanted.length) {
+      wanted.forEach(d => {
+        prepared.current[d] = true;
+      });
+      logsV2.prepareDays(app, wanted).catch(() => undefined);
+    }
+    const timer = setTimeout(() => {
+      summaryPolls.current += 1;
+      setSummaryTick(n => n + 1);
+    }, PREPARE_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [summaryDays, summaryTick, app]);
+
+  useEffect(() => {
+    if (summaryTick > 0) {
+      loadSummary(latest.current.search, true);
+    }
+  }, [summaryTick, loadSummary]);
+
+  // New logs: while the period ends now, the tab is on the screen and someone is using it, ask every
+  // few seconds how many arrived. The list does not move by itself: the count is shown and a click loads them.
+  const newestShown = list.rows.length ? list.rows[0].t : null;
+  const listSettled = !list.loading && !list.error;
+  useEffect(() => {
+    if (!listSettled || !logsV2.isLive(search.filters, Date.now())) {
+      return undefined;
+    }
+    const params = logsV2.freshParams(search.filters, search.now, logsV2.freshSince(newestShown === null ? [] : [{ t: newestShown }], search.now));
+    let stopped = false;
+    let asking = false;
+    let lastAsk = Date.now();
+    const ask = () => {
+      if (stopped || asking || document.hidden || Date.now() - active.current > logsV2.FRESH_IDLE_MS) {
+        return;
+      }
+      asking = true;
+      lastAsk = Date.now();
+      logsV2.fetchFresh(app, params).then(
+        r => {
+          asking = false;
+          if (stopped || !r) {
+            return;
+          }
+          const count = Number(r.count) || 0;
+          setFresh(prev => (prev.count === count && prev.more === !!r.more ? prev : { count, more: !!r.more }));
+          if (!count && !r.partial) {
+            setAsOf(Date.now());
+          }
+        },
+        () => {
+          asking = false;
+        }
+      );
+    };
+    const wake = () => {
+      const idle = Date.now() - active.current > logsV2.FRESH_IDLE_MS;
+      active.current = Date.now();
+      if (idle || (!document.hidden && Date.now() - lastAsk > logsV2.FRESH_POLL_MS)) {
+        ask();
+      }
+    };
+    const timer = setInterval(ask, logsV2.FRESH_POLL_MS);
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('mousemove', wake);
+    window.addEventListener('keydown', wake);
+    window.addEventListener('scroll', wake, true);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('mousemove', wake);
+      window.removeEventListener('keydown', wake);
+      window.removeEventListener('scroll', wake, true);
+    };
+  }, [listSettled, newestShown, search, app]);
 
   // Days too big to read at once are prepared in the background: ask for them once and look again.
   useEffect(() => {
@@ -305,12 +419,12 @@ const LogsExplorerPanel = ({ app, config }) => {
     if (!days.length || list.loading || polls.current >= PREPARE_MAX_POLLS) {
       return undefined;
     }
-    const fresh = days.filter(d => !prepared.current[d]);
-    if (fresh.length) {
-      fresh.forEach(d => {
+    const wanted = days.filter(d => !prepared.current[d]);
+    if (wanted.length) {
+      wanted.forEach(d => {
         prepared.current[d] = true;
       });
-      logsV2.prepareDays(app, fresh).catch(() => undefined);
+      logsV2.prepareDays(app, wanted).catch(() => undefined);
     }
     const timer = setTimeout(() => {
       polls.current += 1;
@@ -410,7 +524,10 @@ const LogsExplorerPanel = ({ app, config }) => {
     );
   };
 
-  const notices = logsV2.gapMessage(list.gaps.filter((g, i, all) => all.findIndex(o => o.day === g.day && o.state === g.state) === i));
+  const allGaps = list.gaps.concat(summaryDays ? summaryDays.split(',').map(day => ({ day, state: 'preparing' })) : []);
+  const notices = logsV2.gapMessage(allGaps.filter((g, i, all) => all.findIndex(o => o.day === g.day && o.state === g.state) === i).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)));
+  const freshText = logsV2.freshLabel(fresh.count, fresh.more);
+  const live = logsV2.isLive(search.filters, Date.now());
   const requestsView = logsV2.requestFiltersApply(filters.type);
   const shownFilters = search.filters;
   const requestCols = logsV2.requestFiltersApply(shownFilters.type);
@@ -527,6 +644,14 @@ const LogsExplorerPanel = ({ app, config }) => {
             {requestCols ? <span className={styles.colDuration}>Duration</span> : null}
           </div>
 
+          {freshText && !list.loading ? (
+            <button type="button" className={styles.freshBar} onClick={refresh} aria-live="polite">
+              <Icon name="b4a-refresh-icon" width={14} height={14} />
+              <span>{freshText}</span>
+              <span className={styles.freshAction}>Show</span>
+            </button>
+          ) : null}
+
           {list.loading && !list.rows.length ? (
             <div className={styles.listFoot}><Spinner /><span>Loading logs...</span></div>
           ) : null}
@@ -592,6 +717,11 @@ const LogsExplorerPanel = ({ app, config }) => {
         {reachedCut ? <UpgradeLine config={config} text={logsV2.cutText(config)} bottom /> : null}
       </div>
       <Toolbar section="Logs" subsection="Explorer">
+        {live && !busy && freshText ? (
+          <a className={styles.toolbarFresh} onClick={refresh} title="Load the new logs">{freshText}</a>
+        ) : live && !busy && asOf ? (
+          <UpdatedAgo at={asOf} />
+        ) : null}
         <a className={cx(styles.toolbarButton, exporting.busy && styles.toolbarButtonDisabled)} onClick={download} title="Export this search as CSV">
           <Icon name="b4a-download" width={18} height={18} />
         </a>
