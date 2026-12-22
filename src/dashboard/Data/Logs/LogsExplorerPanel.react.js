@@ -5,7 +5,7 @@
  * Log content is written by the app and by whoever calls it. It is rendered as
  * text only: no HTML, no links built from it.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import B4aEmptyState from 'components/B4aEmptyState/B4aEmptyState.react';
 import Icon from 'components/Icon/Icon.react';
 import Toolbar from 'components/Toolbar/Toolbar.react';
@@ -196,7 +196,9 @@ const NO_FRESH = { count: 0, more: false };
 
 const EMPTY_LIST = { loading: true, rows: [], cursor: null, done: false, gaps: [], window: null, error: null, more: false, emptyLoads: 0, capped: false };
 
-const LogsExplorerPanel = ({ app, config }) => {
+const LogsExplorerPanel = ({ app: currentApp, config }) => {
+  // Same app, new object (the context replaces it while the dashboard loads): nothing to load again.
+  const app = useMemo(() => currentApp, [currentApp.slug]);
   const [filters, setFilters] = useState(() => Object.assign({}, logsV2.DEFAULT_FILTERS));
   const [text, setText] = useState('');
   const [search, setSearch] = useState(() => ({ filters: logsV2.DEFAULT_FILTERS, now: Date.now(), n: 0, reason: 'start' }));

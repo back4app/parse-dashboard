@@ -36,9 +36,12 @@ class LogsExplorer extends DashboardView {
     }
   }
 
+  // The app object of the context is replaced while the dashboard loads (same app, new object),
+  // so the answer is matched by the app's slug: by identity it was dropped and the page kept loading.
   loadConfig(app) {
+    const slug = app && app.slug;
     fetchConfig(app).then(config => {
-      if (this.active && app === this.context) {
+      if (this.active && this.context && this.context.slug === slug) {
         this.setState({ config });
       }
     });
