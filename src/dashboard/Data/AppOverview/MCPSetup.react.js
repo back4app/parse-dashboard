@@ -1,257 +1,264 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import styles from 'dashboard/Data/AppOverview/AppOverview.scss';
-import Icon from 'components/Icon/Icon.react';
 import Button from 'components/Button/Button.react';
 import B4aTabToggle from 'components/Toggle/B4aTabToggle.react';
 import AppOverviewCodeEditorBlock from './AppOverviewCodeEditorBlock.react';
+import {
+  DEFAULT_MCP_CLIENT,
+  MCP_CLIENTS,
+  MCP_CLIENT_GROUPS,
+  getMcpClientSetup,
+} from './mcpClients';
+import { MCP_CLIENT_LOGOS } from './mcpClientLogos';
 
-const IDES = [
-  { key: 'cursor', name: 'Cursor' },
-  { key: 'vscode', name: 'VSCode' },
-  { key: 'windsurf', name: 'Windsurf' },
-];
+const MAC_LINUX = 'macOS / Linux';
+const WINDOWS = 'Windows';
 
-const getManualJsonContent = (ide, mcpKey, isLinux) => {
-  if (ide === 'cursor' && isLinux) {
-    return `{
-  "mcpServers": {
-    "back4app": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@back4app/mcp-server-back4app@latest",
-        "--account-key",
-        "${mcpKey}"
-      ]
-    }
-  }
-}`
-  } else if (ide === 'cursor' && !isLinux) {
-    return `{
-  "mcpServers": {
-    "back4app": {
-      "command": "npx.cmd",
-      "args": [
-        "-y",
-        "@back4app/mcp-server-back4app@latest",
-        "--account-key",
-        "${mcpKey}"
-      ]
-    }
-  }
-}`
-  } else if (ide === 'windsurf' && isLinux) {
-    return `{
-  "mcpServers": {
-    "back4app": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@back4app/mcp-server-back4app@latest",
-        "--account-key",
-        "${mcpKey}"
-      ]
-    }
-  }
-}`
-  } else if (ide === 'windsurf' && !isLinux) {
-    return `{
-  "mcpServers": {
-    "back4app": {
-      "command": "npx.cmd",
-      "args": [
-        "-y",
-        "@back4app/mcp-server-back4app@latest",
-        "--account-key",
-        "${mcpKey}"
-      ]
-    }
-  }
-}`
-  } else if (ide === 'vscode' && isLinux) {
-    return `{
-  "inputs": [
-    {
-      "type": "promptString",
-      "id": "back4app-account-key",
-      "description": "Back4App personal access token",
-      "password": true
-    }
-  ],
-  "servers": {
-    "back4app": {
-      "command": "npx",
-      "args": ["-y", "@back4app/mcp-server-back4app@latest"],
-      "env": {
-        "BACK4APP_ACCOUNT_KEY": "\${input:${mcpKey}}"
-      }
-    }
-  }
-}`
-  } else if (ide === 'vscode' && !isLinux) {
-    return `{
-  "inputs": [
-    {
-      "type": "promptString",
-      "id": "back4app-account-key",
-      "description": "Back4App personal access token",
-      "password": true
-    }
-  ],
-  "servers": {
-    "back4app": {
-      "command": "npx.cmd",
-      "args": ["-y", "@back4app/mcp-server-back4app@latest"],
-      "env": {
-        "BACK4APP_ACCOUNT_KEY": "\${input:${mcpKey}}"
-      }
-    }
-  }
-}`
-  }
-}
-
-const generateDeeplink = (ide, mcpKey) => {
-  if (ide === 'cursor') {
-    const config = {
-      command: 'npx',
-      args: [
-        '-y',
-        '@back4app/mcp-server-back4app@latest',
-        '--account-key',
-        mcpKey
-      ]
-    };
-
-    const base64Config = btoa(JSON.stringify(config));
-    return `cursor://anysphere.cursor-deeplink/mcp/install?name=back4app&config=${encodeURIComponent(base64Config)}`;
-  } else if (ide === 'vscode') {
-    const config = {
-      name: 'back4app',
-      command: 'npx',
-      args: [
-        '-y',
-        '@back4app/mcp-server-back4app@latest',
-        '--account-key',
-        mcpKey
-      ]
-    };
-
-    const encoded = encodeURIComponent(JSON.stringify(config));
-    return `vscode:mcp/install?${encoded}`;
-  }
-
-  return null;
-};
-
-const getVerifyContent = (ide) => {
-  if (ide === 'cursor') {
-    return <div className={styles.text}><span>Navigate to: </span><strong>Cursor &gt; Full Settings &gt; MCP</strong></div>
-  } else if (ide === 'windsurf') {
-    return <div className={styles.text}><span>Navigate to: </span><strong>Windsurf &gt; Find the toolbar above the Cascade input and click on refresh</strong></div>
-  } else if (ide === 'vscode') {
-    return <div className={styles.text}><span>Navigate to: </span><strong>VSCode &gt; Click on configure tools on the Agent Mode (Copilot) and find the back4app MCP tools.</strong></div>
-  }
-}
-
-const getManualInstructions = (ide) => {
-  if (ide === 'cursor') {
-    return <>
-      <div className={styles.step}><span>1. Open MCP Settings</span></div>
-      <div className={styles.text}><span>Navigate to: </span><strong>Cursor-&gt;Settings-&gt;Cursor Settings-&gt;MCP</strong></div>
-
-      <div style={{ margin: '1rem 0' }}></div>
-
-      <div className={styles.step}><span>2. Add MCP Server Configuration</span></div>
-      <div className={styles.text}><span>Click </span><strong>&apos;+ Add new global MCP server&apos;</strong><span> button.</span></div>
-      <div className={styles.text}><span>Copy &amp; Paste the code below into opened &apos;</span><strong>mcp.json</strong><span>&apos; file</span></div></>
-  } else if (ide === 'windsurf') {
-    return <>
-      <div className={styles.step}><span>1. Open MCP Settings</span></div>
-      <div className={styles.text}><span>Navigate to: </span><strong>Windsurf-&gt;Casade assistant</strong></div>
-
-      <div style={{ margin: '1rem 0' }}></div>
-
-      <div className={styles.step}><span>2. Add MCP Server Configuration</span></div>
-      <div className={styles.text}><span>Tap on the hammer (MCP) icon, then Configure to open the configuration file</span></div>
-      <div className={styles.text} style={{ marginTop: '.5rem' }}><span>Add the following configuration:</span></div>
-    </>
-  } else if (ide === 'vscode') {
-    return <>
-      <div className={styles.step}><span>1. Open MCP Settings</span></div>
-      <div className={styles.text}><span>Navigate to: </span><strong>VSCode(Copilot)-&gt;Go to root directory of your project</strong></div>
-      <div className={styles.text}><span>Create a .vscode folder if it doesn&apos;t exist</span></div>
-
-      <div style={{ margin: '1rem 0' }}></div>
-
-      <div className={styles.step}><span>2. Add MCP Server Configuration</span></div>
-      <div className={styles.text}><span>Create a mcp.json file in the .vscode folder</span></div>
-      <div className={styles.text} style={{ marginTop: '.5rem' }}><span>Add the following configuration:</span></div>
-    </>
-  }
-}
-
-const getIDEContent = (ide, automatic, mcpKey) => {
-  if (automatic) {
-    const deeplink = generateDeeplink(ide, mcpKey);
-
-    return (
-      <div>
-        {deeplink && (
-          <>
-            <div className={styles.step}><span>1. One-click installation (Recommended)</span></div>
-            <div className={styles.text}><span>Click the button below to automatically install and configure the MCP server:</span></div>
-            <div style={{ margin: '1rem 0' }}>
-              <Button
-                primary={true}
-                value={`Add to ${ide.charAt(0).toUpperCase() + ide.slice(1)}`}
-                onClick={() => window.open(deeplink, '_self')}
-              />
-            </div>
-            <div style={{ margin: '1rem 0' }}></div>
-            <div className={styles.step}><span>2. Alternative: Terminal installation</span></div>
-            <div className={styles.text}><span>Or copy and run the command below in your terminal to install </span><span>{ide}</span><span>:</span></div>
-            <AppOverviewCodeEditorBlock inline={true} value={`npx @back4app/mcp-installer install ${ide} --account-key ${mcpKey}`} />
-            <div style={{ margin: '1rem 0' }}></div>
-            <div className={styles.step}><span>3. Verify your connection</span></div>
-            {getVerifyContent(ide)}
-          </>
-        )}
-        {!deeplink && (
-          <>
-            <div className={styles.step}><span>1. Run the installation command</span></div>
-            <div className={styles.text}><span>Copy and run the command below in your terminal to install </span><span>{ide}</span><span>.</span></div>
-            <AppOverviewCodeEditorBlock inline={true} value={`npx @back4app/mcp-installer install ${ide} --account-key ${mcpKey}`} />
-            <div style={{ margin: '1rem 0' }}></div>
-            <div className={styles.step}><span>2. Verify your connection</span></div>
-            {getVerifyContent(ide)}
-          </>
-        )}
-      </div>
-    );
-  } else {
-    return (
-      <div>
-        {getManualInstructions(ide)}
-        <div style={{ margin: '1rem 0' }}></div>
-        <strong style={{ marginBottom: '.5rem', fontSize: '14px' }}><span>macOS / Linux</span></strong>
-        <AppOverviewCodeEditorBlock language="json" fileName="mcp.json" value={getManualJsonContent(ide, mcpKey, true)} />
-        <div style={{ margin: '1rem 0' }}></div>
-        <strong style={{ marginBottom: '.5rem', fontSize: '14px' }}><span>Windows</span></strong>
-        <AppOverviewCodeEditorBlock language="json" fileName="mcp.json" value={getManualJsonContent(ide, mcpKey, false)} />
-      </div>
-    );
-  }
-}
+const isWindows = () =>
+  typeof navigator !== 'undefined' &&
+  (/^win/i.test(navigator.platform || '') || /windows/i.test(navigator.userAgent || ''));
 
 /**
- * MCP tab of the Connect modal: pick the IDE, install the Back4App MCP server
- * (one-click / terminal, or a manual mcp.json), then try it. Same content the
- * standalone MCP setup modal had, laid out on one page instead of two steps.
+ * The ways to install the server in one client, in the order to try them:
+ * one click, a terminal command, the config file. A client has the ones its
+ * own documentation gives, and always the file.
+ */
+const ClientSetup = ({ clientKey, mcpKey }) => {
+  const [windows, setWindows] = useState(isWindows);
+  const setup = getMcpClientSetup(clientKey, mcpKey, windows);
+  let step = 0;
+
+  return (
+    <div style={{ marginTop: '1.5rem' }}>
+      {setup.deeplink && (
+        <>
+          <div className={styles.step}><span>{++step}. One-click installation</span></div>
+          <div className={styles.text}><span>Click the button below to add the MCP server to {setup.name}:</span></div>
+          <div style={{ margin: '1rem 0 1.5rem' }}>
+            <Button
+              primary={true}
+              value={`Add to ${setup.name}`}
+              onClick={() => window.open(setup.deeplink, '_self')}
+            />
+          </div>
+        </>
+      )}
+      {setup.command && (
+        <>
+          <div className={styles.step}><span>{++step}. {step > 1 ? 'Or run' : 'Run'} this command in your terminal</span></div>
+          <AppOverviewCodeEditorBlock inline={true} value={setup.command} />
+          <div style={{ margin: '1.5rem 0' }}></div>
+        </>
+      )}
+      <div className={styles.step}><span>{++step}. {step > 1 ? 'Or add' : 'Add'} it to the config file</span></div>
+      <div className={styles.text}><span>{setup.file.where}:</span></div>
+      <div className={styles.mcpTabButtons}>
+        <B4aTabToggle
+          value={windows ? WINDOWS : MAC_LINUX}
+          onChange={val => setWindows(val === WINDOWS)}
+          optionLeft={MAC_LINUX}
+          optionRight={WINDOWS}
+        />
+      </div>
+      <AppOverviewCodeEditorBlock language={setup.file.language} fileName={setup.file.fileName} value={setup.file.content} />
+      <div style={{ margin: '1.5rem 0' }}></div>
+      <div className={styles.step}><span>{++step}. Verify your connection</span></div>
+      <div className={styles.text}><span>{setup.verify}</span></div>
+    </div>
+  );
+};
+
+const ChevronIcon = ({ open }) => (
+  <svg
+    className={`${styles.mcpClientPickerChevron} ${open ? styles.open : ''}`}
+    width="12"
+    height="12"
+    viewBox="0 0 12 12"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    aria-hidden="true"
+  >
+    <path d="M2.5 4.5 6 8l3.5-3.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const SearchIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <circle cx="7" cy="7" r="4.75" />
+    <path d="m10.5 10.5 3.5 3.5" strokeLinecap="round" />
+  </svg>
+);
+
+const CheckIcon = () => (
+  <svg className={styles.mcpClientPickerCheck} width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+// The client's logo (mcpClientLogos.js), or its initial when it has none.
+const ClientLogo = ({ client }) =>
+  MCP_CLIENT_LOGOS[client.key] ? (
+    <img className={styles.mcpClientLogo} src={MCP_CLIENT_LOGOS[client.key]} alt="" width={18} height={18} />
+  ) : (
+    <span className={styles.mcpClientInitial}>{client.name.charAt(0)}</span>
+  );
+
+/**
+ * The client selector: a button with the chosen client that opens the list of
+ * all of them, by group, with a search box. Arrow keys move, Enter chooses,
+ * Escape closes. A search that finds nothing offers "Other".
+ */
+const ClientPicker = ({ value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [active, setActive] = useState(0);
+  const anchor = useRef(null);
+  const list = useRef(null);
+  const selected = MCP_CLIENTS.find(option => option.key === value) || MCP_CLIENTS[0];
+  const term = search.trim().toLowerCase();
+  const matches = MCP_CLIENTS.filter(option => option.name.toLowerCase().includes(term));
+  const notFound = matches.length === 0;
+  const shown = notFound ? MCP_CLIENTS.filter(option => option.key === 'other') : matches;
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onMouseDown = event => {
+      if (anchor.current && !anchor.current.contains(event.target)) {
+        setOpen(false);
+        setSearch('');
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [open]);
+
+  // The highlighted option starts on the chosen client, and on the first match of a search.
+  useEffect(() => {
+    if (open) {
+      setActive(term ? 0 : Math.max(0, shown.findIndex(option => option.key === selected.key)));
+    }
+  }, [open, term]);
+
+  useEffect(() => {
+    const option = open && list.current && list.current.querySelector(`[data-index="${active}"]`);
+    if (option) {
+      option.scrollIntoView({ block: 'nearest' });
+    }
+  }, [open, active]);
+
+  const close = () => {
+    setOpen(false);
+    setSearch('');
+  };
+
+  const choose = key => {
+    onChange(key);
+    close();
+  };
+
+  const onKeyDown = event => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((active + step + shown.length) % shown.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (shown[active]) {
+        choose(shown[active].key);
+      }
+    } else if (event.key === 'Escape') {
+      event.stopPropagation();
+      close();
+    }
+  };
+
+  const renderOption = option => {
+    const index = shown.indexOf(option);
+    const isSelected = option.key === selected.key;
+    return (
+      <button
+        key={option.key}
+        type="button"
+        role="option"
+        aria-selected={isSelected}
+        data-index={index}
+        className={`${styles.mcpClientPickerOption} ${index === active ? styles.active : ''} ${isSelected ? styles.selected : ''}`}
+        onMouseEnter={() => setActive(index)}
+        onClick={() => choose(option.key)}
+      >
+        <ClientLogo client={option} />
+        <span className={styles.mcpClientPickerName}>{option.name}</span>
+        {isSelected && <CheckIcon />}
+      </button>
+    );
+  };
+
+  return (
+    <div className={styles.mcpClientPicker}>
+      <span className={styles.mcpClientPickerLabel}>Client</span>
+      <div className={styles.mcpClientPickerAnchor} ref={anchor}>
+        <button
+          type="button"
+          className={styles.mcpClientPickerButton}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => (open ? close() : setOpen(true))}
+        >
+          <ClientLogo client={selected} />
+          <span className={styles.mcpClientPickerName}>{selected.name}</span>
+          <ChevronIcon open={open} />
+        </button>
+        {open && (
+          <div className={styles.mcpClientPickerMenu}>
+            <label className={styles.mcpClientPickerSearch}>
+              <SearchIcon />
+              <input
+                type="text"
+                autoFocus={true}
+                placeholder="Search..."
+                aria-label="Search clients"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                onKeyDown={onKeyDown}
+              />
+            </label>
+            <div className={styles.mcpClientPickerList} role="listbox" aria-label="AI clients" ref={list}>
+              {notFound ? (
+                <>
+                  <div className={styles.mcpClientPickerEmpty}>No client found. Any MCP client works with:</div>
+                  {shown.map(renderOption)}
+                </>
+              ) : (
+                MCP_CLIENT_GROUPS.map(group => {
+                  const options = shown.filter(option => option.group === group.key);
+                  if (options.length === 0) {
+                    return null;
+                  }
+                  return (
+                    <div key={group.key} role="group" aria-label={group.label}>
+                      <div className={styles.mcpClientPickerGroup}>{group.label}</div>
+                      {options.map(renderOption)}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/**
+ * MCP tab of the Connect modal: pick the AI client, install the Back4App MCP
+ * server in it, then try it. The clients and their setups are in mcpClients.js.
  */
 const MCPSetup = ({ context }) => {
-  const [ide, setIde] = useState('cursor');
-  const [automatic, setAutomatic] = useState(true);
+  const [client, setClient] = useState(DEFAULT_MCP_CLIENT);
   const [mcpKey, setMcpKey] = useState('YOUR_ACCOUNT_KEY');
 
   useEffect(() => {
@@ -270,32 +277,10 @@ const MCPSetup = ({ context }) => {
     <div className={styles.mcpModalContent}>
       <div className={styles.mcpModalStep2}>
         <div className={styles.mcpModalStep2Description}>
-          Your AI agent operates this app from your IDE through the Back4App MCP server.
+          Your AI agent operates this app from your terminal or IDE through the Back4App MCP server.
         </div>
-        <div className={styles.connectChips}>
-          {IDES.map(option => (
-            <button
-              key={option.key}
-              type="button"
-              className={`${styles.connectChip} ${ide === option.key ? styles.selected : ''}`}
-              onClick={() => setIde(option.key)}
-            >
-              <Icon name={`b4a-${option.key}-icon`} width={16} height={16} fill="#C1E2FF" />
-              {option.name}
-            </button>
-          ))}
-        </div>
-        <div className={styles.mcpTabButtons}>
-          <B4aTabToggle
-            value={automatic ? 'Automatic' : 'Manual'}
-            onChange={val => setAutomatic(val === 'Automatic')}
-            optionLeft="Automatic"
-            optionRight="Manual"
-          />
-        </div>
-        <div key={`${ide}-${automatic ? 'automatic' : 'manual'}`}>
-          {getIDEContent(ide, automatic, mcpKey)}
-        </div>
+        <ClientPicker value={client} onChange={setClient} />
+        <ClientSetup key={client} clientKey={client} mcpKey={mcpKey} />
 
         <div className={styles.connectDivider} />
 
