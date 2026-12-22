@@ -220,6 +220,42 @@ $server-error-colour: #FF4444;
   }
 }
 
+// What the type is, shown under it a moment after the pointer rests there (or on keyboard focus).
+.segment {
+  position: relative;
+}
+
+.segmentHint {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: 280px;
+  padding: 8px 10px;
+  color: $white;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 17px;
+  text-align: left;
+  white-space: normal;
+  background: $dark-blue;
+  border: 1px solid $regal-blue;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, visibility 0s linear 0.12s;
+}
+
+.segment:hover .segmentHint,
+.segment:focus-visible .segmentHint {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.12s ease 0.35s, visibility 0s linear 0.35s;
+}
+
 .segmentActive,
 .segmentActive:hover {
   color: $white;

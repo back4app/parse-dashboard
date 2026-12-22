@@ -552,10 +552,12 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
                 type="button"
                 role="tab"
                 aria-selected={filters.type === t.id}
+                aria-describedby={'logs-type-hint-' + t.id}
                 className={cx(styles.segment, filters.type === t.id && styles.segmentActive)}
                 onClick={() => (filters.type === t.id ? null : change('type', t.id))}
               >
                 {t.label}
+                <span id={'logs-type-hint-' + t.id} role="tooltip" className={styles.segmentHint}>{t.hint}</span>
               </button>
             ))}
           </div>

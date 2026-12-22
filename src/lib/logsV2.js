@@ -6,12 +6,13 @@
  */
 import axios from 'axios';
 
+// "hint" is the sentence shown when the pointer rests on the type.
 export const TYPES = [
-  { id: 'all', label: 'All' },
-  { id: 'access', label: 'Access' },
-  { id: 'info', label: 'Info' },
-  { id: 'error', label: 'Error' },
-  { id: 'system', label: 'System' },
+  { id: 'all', label: 'All', hint: 'Every log of your app, newest first.' },
+  { id: 'access', label: 'Access', hint: 'One line per request your app received: route, status and duration.' },
+  { id: 'info', label: 'Info', hint: 'What Parse Server did, such as the Cloud Code functions, triggers and jobs that ran.' },
+  { id: 'error', label: 'Error', hint: 'What failed in Parse Server and in your Cloud Code, with the error message.' },
+  { id: 'system', label: 'System', hint: 'What your Cloud Code printed with console.log() or console.error(), and the messages of the server itself.' },
 ];
 
 const MINUTE = 60000;
