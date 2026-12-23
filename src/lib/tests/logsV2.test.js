@@ -589,6 +589,27 @@ describe('the three pages: Live, History and Exports', () => {
     expect(logsV2.exportStatus({ status: 'queued' })).toEqual({ text: 'Waiting to start', tone: 'wait' });
     expect(logsV2.exportStatus({ status: 'running', done: 7, total: 28 })).toEqual({ text: 'Preparing: 25%', tone: 'wait', progress: 0.25 });
     expect(logsV2.exportStatus({ status: 'running', done: 0, total: 0 })).toEqual({ text: 'Preparing', tone: 'wait', progress: 0 });
+    // The server's own measure (by the size of the log files) wins over the number of files done.
+    expect(logsV2.exportStatus({ status: 'running', done: 1, total: 8, progress: 0.624 })).toEqual({ text: 'Preparing: 62%', tone: 'wait', progress: 0.624 });
+    expect(logsV2.exportStatus({ status: 'running', done: 1, total: 8, progress: 7 }).progress).toBe(1);
+    const running = { status: 'running', done: 4, total: 8, progress: 0.5, startedAt: now - 120000, current: { day: '2026-12-19', type: 'access', phase: 'reading' } };
+    expect(logsV2.exportCurrentText(running)).toBe('Access logs of Dec 19 · file 5 of 8');
+    expect(logsV2.exportCurrentText(Object.assign({}, running, { total: 1, done: 0 }))).toBe('Access logs of Dec 19');
+    expect(logsV2.exportCurrentText(Object.assign({}, running, { current: null }))).toBe('');
+    expect(logsV2.exportCurrentText(Object.assign({}, running, { current: { day: 'x', type: 'access' } }))).toBe('');
+    expect(logsV2.exportCurrentText(Object.assign({}, running, { status: 'ready' }))).toBe('');
+    expect(logsV2.exportEtaText(running, now)).toBe('about 2 min left');
+    expect(logsV2.exportEtaText(Object.assign({}, running, { progress: 0.8 }), now)).toBe('less than a minute left');
+    expect(logsV2.exportEtaText(Object.assign({}, running, { progress: 0.01, startedAt: now - 3 * 3600000 }), now)).toBe('');
+    expect(logsV2.exportEtaText(Object.assign({}, running, { progress: 0.1, startedAt: now - 3600000 }), now)).toBe('about 9 h left');
+    expect(logsV2.exportEtaText(Object.assign({}, running, { startedAt: now - 5000 }), now)).toBe('');          // too early to say
+    expect(logsV2.exportEtaText(Object.assign({}, running, { startedAt: null }), now)).toBe('');
+    expect(logsV2.exportEtaText({ status: 'queued', progress: 0.5, startedAt: now - 60000 }, now)).toBe('');
+    expect(logsV2.exportDayState({ files: [], ready: false, exportId: null })).toBe('new');
+    expect(logsV2.exportDayState({ files: [{}], ready: false, exportId: 'x' })).toBe('preparing');
+    expect(logsV2.exportDayState({ files: [{}], ready: false, exportId: null })).toBe('files');
+    expect(logsV2.exportDayState({ files: [], ready: true, exportId: null })).toBe('none');
+    expect(logsV2.exportDayState(null)).toBe('new');
     expect(logsV2.exportStatus({ status: 'ready', files: [{ name: 'a' }] })).toEqual({ text: 'Ready', tone: 'ok' });
     expect(logsV2.exportStatus({ status: 'ready', files: [] })).toEqual({ text: 'No logs found', tone: 'none' });
     expect(logsV2.exportStatus({ status: 'failed' })).toEqual({ text: 'Could not be completed', tone: 'error' });
@@ -625,7 +646,9 @@ describe('the three pages: Live, History and Exports', () => {
   it('explains why an export was refused', () => {
     const err = (status, data) => ({ response: { status, data } });
     expect(logsV2.createExportError(err(429, { reason: 'active' }), 2)).toBe('There are 2 exports in progress already. Wait for one to end, or cancel it.');
-    expect(logsV2.createExportError(err(429, { reason: 'active' }), 1)).toBe('There is 1 export in progress already. Wait for one to end, or cancel it.');
+    expect(logsV2.createExportError(err(429, { reason: 'active' }), 1)).toBe('An export is already in progress. They run one at a time: wait for it to end, or cancel it.');
+    expect(logsV2.createExportError(err(429, { reason: 'active' }))).toBe(logsV2.EXPORT_BUSY_TEXT);
+    expect(logsV2.createExportError(err(409, { reason: 'empty' }))).toBe('There are no log files of these days yet.');
     expect(logsV2.createExportError(err(429, { reason: 'count' }))).toBe('Export limit reached for today. Try again tomorrow (UTC).');
     expect(logsV2.createExportError(err(429, {}))).toBe('Too many requests. Wait a minute and try again.');
     expect(logsV2.createExportError(err(400, { error: 'Invalid period' }))).toBe('These days are not valid for an export. Choose them again.');

@@ -803,7 +803,7 @@ export function exportErrorMessage(err) {
 
 /* What the log files cover (History) */
 
-const TYPE_NAMES = { access: 'Access', info: 'Info', error: 'Error', system: 'System' };
+export const TYPE_NAMES = { access: 'Access', info: 'Info', error: 'Error', system: 'System' };
 const TYPE_ORDER = ['access', 'info', 'error', 'system'];
 
 // 'YYYY-MM-DD' (a UTC day) as "Dec 22"; '' when it is not a day.
@@ -958,12 +958,59 @@ export function exportStatus(e) {
   if (e.status === 'running') {
     const total = Number(e.total) > 0 ? Number(e.total) : 0;
     const done = Math.min(Number(e.done) || 0, total);
-    return { text: total ? 'Preparing: ' + Math.floor((done / total) * 100) + '%' : 'Preparing', tone: 'wait', progress: total ? done / total : 0 };
+    // The server says how far it is by the size of the log files; without that, by the number of files done.
+    const known = typeof e.progress === 'number' && isFinite(e.progress);
+    const progress = known ? Math.max(0, Math.min(1, e.progress)) : total ? done / total : 0;
+    return { text: total || known ? 'Preparing: ' + Math.floor(progress * 100) + '%' : 'Preparing', tone: 'wait', progress };
   }
   if (e.status === 'ready') {
     return (e.files || []).length ? { text: 'Ready', tone: 'ok' } : { text: 'No logs found', tone: 'none' };
   }
   return { text: 'Could not be completed', tone: 'error' };
+}
+
+// What a running export is doing: "Access logs of Dec 19 · file 5 of 8".
+export function exportCurrentText(e) {
+  const c = e && e.status === 'running' ? e.current : null;
+  if (!c || !TYPE_NAMES[c.type] || !formatUtcDay(c.day)) {
+    return '';
+  }
+  const total = Number(e.total) > 0 ? Number(e.total) : 0;
+  const n = Math.min((Number(e.done) || 0) + 1, total);
+  return TYPE_NAMES[c.type] + ' logs of ' + formatUtcDay(c.day) + (total > 1 ? ' · file ' + n + ' of ' + total : '');
+}
+
+// How long a running export still takes, from how far it got since it started. Nothing while that
+// says little: the first seconds, and before it is a twentieth of the way.
+export const EXPORT_ETA_AFTER_MS = 15000;
+export function exportEtaText(e, now) {
+  if (!e || e.status !== 'running' || !isTime(e.startedAt) || !isTime(now) || typeof e.progress !== 'number') {
+    return '';
+  }
+  const elapsed = now - e.startedAt;
+  if (elapsed < EXPORT_ETA_AFTER_MS || e.progress < 0.05 || e.progress >= 1) {
+    return '';
+  }
+  const left = (elapsed * (1 - e.progress)) / e.progress;
+  if (left < MINUTE) {
+    return 'less than a minute left';
+  }
+  return left < HOUR ? 'about ' + Math.round(left / MINUTE) + ' min left' : 'about ' + Math.round(left / HOUR) + ' h left';
+}
+
+// One line of "by day": what the page shows for a day that has log files.
+//   'preparing' (an export is on it), 'files' (ready to download), 'none' (prepared: no log in it) or 'new'.
+export function exportDayState(entry) {
+  if (!entry) {
+    return 'new';
+  }
+  if (entry.exportId) {
+    return 'preparing';
+  }
+  if ((entry.files || []).length) {
+    return 'files';
+  }
+  return entry.ready ? 'none' : 'new';
 }
 
 // "3 files, 1.2 GB, 1,234,567 logs" of a finished export.
@@ -1012,13 +1059,18 @@ export function filesByDay(files) {
   }));
 }
 
+export const EXPORT_BUSY_TEXT = 'An export is already in progress. They run one at a time: wait for it to end, or cancel it.';
+
 // Why an export could not be asked for.
 export function createExportError(err, maxActive) {
   const res = err && err.response;
   const status = res && res.status;
   const reason = res && res.data && res.data.reason;
   if (status === 429 && reason === 'active') {
-    return 'There ' + (maxActive === 1 ? 'is 1 export' : 'are ' + (maxActive || 2) + ' exports') + ' in progress already. Wait for one to end, or cancel it.';
+    return maxActive > 1 ? 'There are ' + maxActive + ' exports in progress already. Wait for one to end, or cancel it.' : EXPORT_BUSY_TEXT;
+  }
+  if (status === 409 && reason === 'empty') {
+    return 'There are no log files of these days yet.';
   }
   if (status === 429 && reason === 'count') {
     return 'Export limit reached for today. Try again tomorrow (UTC).';
