@@ -369,3 +369,193 @@ describe('locked periods and the search limit', () => {
     expect(logsV2.scanLimitText(null, true)).toContain('the newest logs of the period.');
   });
 });
+
+describe('the three pages: Live, History and Exports', () => {
+  const now = Date.UTC(2026, 11, 23, 15, 30, 0);
+
+  it('Live goes back the same on every plan; History and Exports as far as the plan shows, or not at all', () => {
+    expect(logsV2.liveDaysOf({ liveDays: 7 })).toBe(7);
+    expect(logsV2.liveDaysOf({})).toBe(7);
+    expect(logsV2.liveDaysOf(null)).toBe(7);
+    expect(logsV2.historyDaysOf({ historyDays: 0, retentionDays: 1 })).toBe(0);
+    expect(logsV2.historyDaysOf({ historyDays: 14, retentionDays: 14 })).toBe(14);
+    expect(logsV2.historyDaysOf(null)).toBe(0);
+    // An API that does not say it yet: what the plan shows, and nothing on the free plan.
+    expect(logsV2.historyDaysOf({ retentionDays: 1 })).toBe(0);
+    expect(logsV2.historyDaysOf({ retentionDays: 28 })).toBe(28);
+    expect(logsV2.viewDays({ liveDays: 7, historyDays: 28 }, 'live')).toBe(7);
+    expect(logsV2.viewDays({ liveDays: 7, historyDays: 28 }, 'history')).toBe(28);
+    expect(logsV2.viewDays({ liveDays: 7, historyDays: 0 }, 'exports')).toBe(0);
+  });
+
+  it('Live opens on the last 24 hours and History on the last 3 days; every request says its page', () => {
+    expect(logsV2.defaultFilters('live')).toEqual(logsV2.DEFAULT_FILTERS);
+    expect(logsV2.defaultFilters('history')).toEqual(Object.assign({}, logsV2.DEFAULT_FILTERS, { period: '3d' }));
+    expect(logsV2.defaultFilters('live')).not.toBe(logsV2.DEFAULT_FILTERS);
+    expect(logsV2.isPeriodAllowed(logsV2.defaultFilters('history').period, 7)).toBe(true);
+    expect(logsV2.viewParams('live', { from: 1, to: 2 })).toEqual({ from: 1, to: 2, view: 'live' });
+    expect(logsV2.viewParams(undefined, { from: 1 })).toEqual({ from: 1 });
+    expect(Object.keys(logsV2.VIEWS)).toEqual(['live', 'history', 'exports']);
+    expect(logsV2.VIEWS.history).toEqual({ id: 'history', label: 'History', path: 'logs/history' });
+  });
+
+  it('Live offers only the periods it reaches, with no lock', () => {
+    expect(logsV2.reachablePeriods(7).map(p => p.id)).toEqual(['1h', '24h', '3d', '7d']);
+    expect(logsV2.reachablePeriods(7).some(p => p.locked)).toBe(false);
+    expect(logsV2.reachablePeriods(28).map(p => p.id)).toEqual(['1h', '24h', '3d', '7d', '14d', '28d']);
+  });
+
+  it('History says how far the log files go, whatever they hold', () => {
+    const received = new Date(2026, 11, 23, 3, 19).getTime();
+    expect(logsV2.coverageText(null)).toBe(null);
+    expect(logsV2.coverageText({ newestDay: null, receivedAt: null, types: [] }))
+      .toBe('History shows the logs stored in log files, and this app has none yet. Its most recent logs are in Live.');
+    expect(logsV2.coverageText({ newestDay: '2026-12-22', receivedAt: received, types: ['access'] }))
+      .toBe('History shows the logs stored in log files. The newest file is of Dec 22 (UTC), received Dec 23, 03:19. More recent logs are in Live.');
+    expect(logsV2.coverageText({ newestDay: '2026-12-22', receivedAt: null, types: ['access'] }))
+      .toBe('History shows the logs stored in log files. The newest file is of Dec 22 (UTC). More recent logs are in Live.');
+    expect(logsV2.coverageText({ newestDay: '<b>x</b>', receivedAt: 1, types: [] })).toContain('has none yet');
+  });
+
+  it('History names the types that have no log file yet, for the tab that is open', () => {
+    const onlyAccess = { newestDay: '2026-12-22', receivedAt: 1, types: ['access'] };
+    const all = { newestDay: '2026-12-22', receivedAt: 1, types: ['access', 'info', 'error', 'system'] };
+    expect(logsV2.missingTypesText(onlyAccess, 'all')).toBe('Info, Error and System logs are not stored in log files yet. They are in Live.');
+    expect(logsV2.missingTypesText(onlyAccess, 'info')).toBe('Info logs are not stored in log files yet. They are in Live.');
+    expect(logsV2.missingTypesText(onlyAccess, 'access')).toBe(null);
+    expect(logsV2.missingTypesText({ newestDay: '2026-12-22', receivedAt: 1, types: ['access', 'info', 'error'] }, 'all')).toBe('System logs are not stored in log files yet. They are in Live.');
+    expect(logsV2.missingTypesText({ newestDay: '2026-12-22', receivedAt: 1, types: ['access', 'system'] }, undefined)).toBe('Info and Error logs are not stored in log files yet. They are in Live.');
+    expect(logsV2.missingTypesText(all, 'all')).toBe(null);
+    // Nothing is said when it is not known, or when there is no file at all (the other sentence says that).
+    expect(logsV2.missingTypesText(null, 'all')).toBe(null);
+    expect(logsV2.missingTypesText({ newestDay: null, receivedAt: null, types: [] }, 'all')).toBe(null);
+    expect(logsV2.typesWithoutFiles(onlyAccess, 'nope')).toEqual([]);
+  });
+
+  it('an export asks for whole UTC days inside the plan', () => {
+    expect(logsV2.utcDay(now)).toBe('2026-12-23');
+    expect(logsV2.addUtcDays('2026-12-23', -1)).toBe('2026-12-22');
+    expect(logsV2.addUtcDays('2027-01-01', -1)).toBe('2026-12-31');
+    expect(logsV2.addUtcDays('x', 1)).toBe('');
+    expect(logsV2.countUtcDays('2026-12-16', '2026-12-22')).toBe(7);
+    expect(logsV2.countUtcDays('2026-12-22', '2026-12-22')).toBe(1);
+    expect(logsV2.countUtcDays('2026-12-22', '2026-12-21')).toBe(0);
+    expect(logsV2.countUtcDays('', '2026-12-21')).toBe(0);
+    expect(logsV2.exportBounds(now, 7)).toEqual({ min: '2026-12-16', max: '2026-12-23' });
+    expect(logsV2.exportBounds(now, 28)).toEqual({ min: '2026-11-25', max: '2026-12-23' });
+    expect(logsV2.exportPresets(now, 7)).toEqual([
+      { id: 'yesterday', label: 'Yesterday', from: '2026-12-22', to: '2026-12-22' },
+      { id: '7d', label: 'Last 7 days', from: '2026-12-16', to: '2026-12-23' },
+    ]);
+    expect(logsV2.exportPresets(now, 28).map(p => p.id)).toEqual(['yesterday', '7d', '14d', '28d']);
+    expect(logsV2.exportPresets(now, 28)[3]).toEqual({ id: '28d', label: 'Last 28 days', from: '2026-11-25', to: '2026-12-23' });
+    // Every preset is a request the plan accepts.
+    [7, 14, 28].forEach(days => logsV2.exportPresets(now, days).forEach(p => expect(logsV2.exportProblem(p.from, p.to, ['access'], now, days)).toBe(null)));
+  });
+
+  it('says what is wrong with a request for an export before it is sent', () => {
+    expect(logsV2.exportProblem('2026-12-20', '2026-12-22', ['access'], now, 7)).toBe(null);
+    expect(logsV2.exportProblem('2026-12-22', '2026-12-20', ['access'], now, 7)).toBe('Choose the first and the last day.');
+    expect(logsV2.exportProblem('', '', ['access'], now, 7)).toBe('Choose the first and the last day.');
+    expect(logsV2.exportProblem('2026-12-10', '2026-12-22', ['access'], now, 7)).toBe('Choose days between Dec 16 and Dec 23 (UTC): that is what your plan shows.');
+    expect(logsV2.exportProblem('2026-12-20', '2026-12-24', ['access'], now, 7)).toContain('Choose days between');
+    expect(logsV2.exportProblem('2026-12-20', '2026-12-22', [], now, 7)).toBe('Choose at least one type of log.');
+  });
+
+  it('a new export starts with the types that have log files, and says what it gives', () => {
+    const onlyAccess = { newestDay: '2026-12-22', receivedAt: null, types: ['access'] };
+    const none = { newestDay: null, receivedAt: null, types: [] };
+    expect(logsV2.exportDefaultTypes(null)).toEqual(['access', 'info', 'error', 'system']);
+    expect(logsV2.exportDefaultTypes(none)).toEqual(['access', 'info', 'error', 'system']);
+    expect(logsV2.exportDefaultTypes(onlyAccess)).toEqual(['access']);
+    expect(logsV2.exportDefaultTypes({ types: ['system', 'access', 'odd'] })).toEqual(['access', 'system']);
+    expect(logsV2.exportTypesNote(onlyAccess, ['access'])).toBe(null);
+    expect(logsV2.exportTypesNote(onlyAccess, ['access', 'error', 'system'])).toBe('Error and System logs are not stored in log files yet: the export will have no file for them.');
+    expect(logsV2.exportTypesNote(null, ['info'])).toBe(null);
+    expect(logsV2.exportTypesNote(none, ['info'])).toBe(null);
+    expect(logsV2.exportPlanText('2026-12-22', '2026-12-22', ['access'])).toBe('One compressed CSV file (.csv.gz).');
+    expect(logsV2.exportPlanText('2026-12-09', '2026-12-23', ['access', 'info', 'error'])).toBe('Up to 45 files: one compressed CSV (.csv.gz) per day and type.');
+    expect(logsV2.exportPlanText('2026-12-23', '2026-12-09', ['access'])).toBe('');
+    expect(logsV2.exportPlanText('2026-12-22', '2026-12-22', [])).toBe('');
+    expect(logsV2.coverageText(onlyAccess, 'exports')).toBe('Exports are made from the logs stored in log files. The newest file is of Dec 22 (UTC). More recent logs are in Live.');
+    expect(logsV2.coverageText(none, 'exports')).toBe('Exports are made from the logs stored in log files, and this app has none yet. Its most recent logs are in Live.');
+    expect(logsV2.LIVE_TEXT).toBe('Live shows the most recent logs of your app. Whole days of logs are in History.');
+  });
+
+  it('describes an export: days, types, state, size and how long it is kept', () => {
+    expect(logsV2.exportDaysText('2026-12-16', '2026-12-22')).toBe('Dec 16 – Dec 22');
+    expect(logsV2.exportDaysText('2026-12-22', '2026-12-22')).toBe('Dec 22');
+    expect(logsV2.exportTypesText(['system', 'access', 'error', 'info'])).toBe('All types');
+    expect(logsV2.exportTypesText(['error', 'access'])).toBe('Access, Error');
+    expect(logsV2.exportStatus({ status: 'queued' })).toEqual({ text: 'Waiting to start', tone: 'wait' });
+    expect(logsV2.exportStatus({ status: 'running', done: 7, total: 28 })).toEqual({ text: 'Preparing: 25%', tone: 'wait', progress: 0.25 });
+    expect(logsV2.exportStatus({ status: 'running', done: 0, total: 0 })).toEqual({ text: 'Preparing', tone: 'wait', progress: 0 });
+    expect(logsV2.exportStatus({ status: 'ready', files: [{ name: 'a' }] })).toEqual({ text: 'Ready', tone: 'ok' });
+    expect(logsV2.exportStatus({ status: 'ready', files: [] })).toEqual({ text: 'No logs found', tone: 'none' });
+    expect(logsV2.exportStatus({ status: 'failed' })).toEqual({ text: 'Could not be completed', tone: 'error' });
+    expect(logsV2.isExportActive({ status: 'queued' })).toBe(true);
+    expect(logsV2.isExportActive({ status: 'running' })).toBe(true);
+    expect(logsV2.isExportActive({ status: 'ready' })).toBe(false);
+    expect(logsV2.isExportActive(null)).toBe(false);
+    expect(logsV2.exportSizeText({ files: [{}, {}, {}], bytes: 1288490189, rows: 1234567 })).toBe('3 files, 1.2 GB, 1,234,567 logs');
+    expect(logsV2.exportSizeText({ files: [{}], bytes: 2048, rows: 1 })).toBe('1 file, 2.0 KB, 1 log');
+    expect(logsV2.exportSizeText({ files: [] })).toBe('');
+    expect(logsV2.keptText(now + 23.5 * 3600000, now)).toBe('Kept for 24 h more');
+    expect(logsV2.keptText(now + 2 * 3600000, now)).toBe('Kept for 2 h more');
+    expect(logsV2.keptText(now + 40 * 60000, now)).toBe('Kept for 40 min more');
+    expect(logsV2.keptText(now + 1000, now)).toBe('Kept for 1 min more');
+    expect(logsV2.keptText(now - 1, now)).toBe('Being removed');
+    expect(logsV2.keptText(null, now)).toBe('');
+  });
+
+  it('groups the files of an export by day, newest first, types in the order of the tabs', () => {
+    const files = [
+      { name: 'logs-2026-12-21-system.csv.gz', day: '2026-12-21', type: 'system', rows: 1, bytes: 10 },
+      { name: 'logs-2026-12-22-error.csv.gz', day: '2026-12-22', type: 'error', rows: 2, bytes: 20 },
+      { name: 'logs-2026-12-22-access.csv.gz', day: '2026-12-22', type: 'access', rows: 3, bytes: 30 },
+      { name: 'odd', day: '2026-12-22', type: 'other', rows: 3, bytes: 30 },
+      null,
+    ];
+    const grouped = logsV2.filesByDay(files);
+    expect(grouped.map(g => g.day)).toEqual(['2026-12-22', '2026-12-21']);
+    expect(grouped[0].files.map(f => f.label + ':' + f.name)).toEqual(['Access:logs-2026-12-22-access.csv.gz', 'Error:logs-2026-12-22-error.csv.gz']);
+    expect(grouped[1].files.map(f => f.label)).toEqual(['System']);
+    expect(logsV2.filesByDay(undefined)).toEqual([]);
+  });
+
+  it('explains why an export was refused', () => {
+    const err = (status, data) => ({ response: { status, data } });
+    expect(logsV2.createExportError(err(429, { reason: 'active' }), 2)).toBe('There are 2 exports in progress already. Wait for one to end, or cancel it.');
+    expect(logsV2.createExportError(err(429, { reason: 'active' }), 1)).toBe('There is 1 export in progress already. Wait for one to end, or cancel it.');
+    expect(logsV2.createExportError(err(429, { reason: 'count' }))).toBe('Export limit reached for today. Try again tomorrow (UTC).');
+    expect(logsV2.createExportError(err(429, {}))).toBe('Too many requests. Wait a minute and try again.');
+    expect(logsV2.createExportError(err(400, { error: 'Invalid period' }))).toBe('These days are not valid for an export. Choose them again.');
+    expect(logsV2.createExportError(err(403, { reason: 'plan' }))).toBe('Exports are on paid plans.');
+    expect(logsV2.createExportError(err(403, {}))).toBe('You do not have access to the logs of this app.');
+    expect(logsV2.createExportError(err(503, { reason: 'unavailable' }))).toBe('Exports are temporarily unavailable. Try again in a moment.');
+    expect(logsV2.createExportError(new Error('Network Error'))).toBe('Exports are temporarily unavailable. Try again in a moment.');
+  });
+
+  it('asks the API for the page it is on, and builds the address of a file without anything of the app in it but its id', () => {
+    const axios = require('axios');
+    global.b4aSettings = { BACK4APP_API_PATH: 'https://api.example' };
+    axios.get.mockReturnValue(Promise.resolve({ data: { ok: true } }));
+    axios.post.mockReturnValue(Promise.resolve({ data: { ok: true } }));
+    const app = { slug: 'app1' };
+    logsV2.fetchCoverage(app);
+    expect(axios.get).toHaveBeenLastCalledWith('https://api.example/parse-app/app1/logs/v2/coverage', { withCredentials: true });
+    logsV2.fetchExports(app);
+    expect(axios.get).toHaveBeenLastCalledWith('https://api.example/parse-app/app1/logs/v2/exports', { withCredentials: true });
+    logsV2.createExport(app, { from: '2026-12-20', to: '2026-12-22', types: ['access'], extra: 'no' });
+    expect(axios.post).toHaveBeenLastCalledWith('https://api.example/parse-app/app1/logs/v2/exports', { from: '2026-12-20', to: '2026-12-22', types: ['access'] }, { withCredentials: true });
+    logsV2.removeExport(app, 'abc/../x');
+    expect(axios.post).toHaveBeenLastCalledWith('https://api.example/parse-app/app1/logs/v2/exports/abc%2F..%2Fx/cancel', {}, { withCredentials: true });
+    logsV2.prepareDays(app, ['2026-12-20'], 'history');
+    expect(axios.post).toHaveBeenLastCalledWith('https://api.example/parse-app/app1/logs/v2/prepare', { days: ['2026-12-20'], view: 'history' }, { withCredentials: true });
+    logsV2.prepareDays(app, ['2026-12-20']);
+    expect(axios.post).toHaveBeenLastCalledWith('https://api.example/parse-app/app1/logs/v2/prepare', { days: ['2026-12-20'] }, { withCredentials: true });
+    expect(logsV2.exportFileUrl(app, 'mb1x2y3z-0123456789abcdef', 'logs-2026-12-22-access.csv.gz'))
+      .toBe('https://api.example/parse-app/app1/logs/v2/exports/mb1x2y3z-0123456789abcdef/files/logs-2026-12-22-access.csv.gz');
+    expect(logsV2.exportFileUrl(app, 'a b', '../x?y')).toBe('https://api.example/parse-app/app1/logs/v2/exports/a%20b/files/..%2Fx%3Fy');
+  });
+});

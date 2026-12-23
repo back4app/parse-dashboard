@@ -130,7 +130,7 @@ const LOGS_RETENTION_OFFERS = {
   MVP: {
     plan: 'MVP',
     headline: 'Debug with a week of logs',
-    subline: 'Free shows the last day of logs; MVP shows 7 days.',
+    subline: 'MVP has the history of your logs: the last 7 days, to search and to export.',
   },
   'Pay As You Go': {
     plan: 'Pay As You Go',

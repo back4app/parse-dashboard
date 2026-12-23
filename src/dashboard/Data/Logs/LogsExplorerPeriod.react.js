@@ -19,7 +19,7 @@ const monthOf = ms => {
 };
 
 // Two clicks pick the first and the last day; the times say where the range starts and ends.
-const Calendar = ({ filters, now, retentionDays, onApply, onCancel }) => {
+const Calendar = ({ filters, now, retentionDays, oldTitle, onApply, onCancel }) => {
   const shown = filters.period === CUSTOM && filters.from && filters.to ? { from: filters.from, to: filters.to } : logsV2.windowOf(filters, now);
   const endsAtMidnight = logsV2.formatClock(shown.to) === '00:00';
   const [first, setFirst] = useState(() => logsV2.startOfDay(shown.from));
@@ -77,7 +77,7 @@ const Calendar = ({ filters, now, retentionDays, onApply, onCancel }) => {
               key={day}
               type="button"
               disabled={off}
-              title={day < minDay ? 'Older than your plan shows' : undefined}
+              title={day < minDay ? oldTitle || 'Older than your plan shows' : undefined}
               className={cx(
                 styles.calDay,
                 date.getMonth() !== month.m && styles.calDayOutside,
@@ -113,7 +113,9 @@ const Calendar = ({ filters, now, retentionDays, onApply, onCancel }) => {
   );
 };
 
-const PeriodControl = ({ filters, now, retentionDays, canUpgrade, onChange, onLocked }) => {
+// hideLocked: the periods out of reach are left out instead of shown with a lock (a page with no upgrade).
+// endTitle: what the "Earlier" arrow says when there is nothing older and no upgrade to offer.
+const PeriodControl = ({ filters, now, retentionDays, canUpgrade, hideLocked, endTitle, onChange, onLocked }) => {
   const [open, setOpen] = useState(null); // null, 'list' or 'custom'
   const ref = useRef(null);
   const close = useCallback(() => setOpen(null), []);
@@ -121,7 +123,8 @@ const PeriodControl = ({ filters, now, retentionDays, canUpgrade, onChange, onLo
 
   const earlier = logsV2.canShift(filters, -1, now, retentionDays);
   const later = logsV2.canShift(filters, 1, now, retentionDays);
-  const options = logsV2.periodOptions(retentionDays).concat([{ id: CUSTOM, label: 'Custom range', more: true, divider: true }]);
+  const options = (hideLocked ? logsV2.reachablePeriods(retentionDays) : logsV2.periodOptions(retentionDays))
+    .concat([{ id: CUSTOM, label: 'Custom range', more: true, divider: true }]);
   const value = filters.period === CUSTOM ? CUSTOM : logsV2.isLive(filters, now) ? filters.period : null;
 
   const choose = option => {
@@ -139,7 +142,7 @@ const PeriodControl = ({ filters, now, retentionDays, canUpgrade, onChange, onLo
         type="button"
         className={cx(styles.periodStep, styles.periodStepFirst, !earlier && canUpgrade && styles.periodStepLocked)}
         disabled={!earlier && !canUpgrade}
-        title={earlier ? 'Earlier' : canUpgrade ? 'Older logs are on a higher plan' : 'That is as far back as logs go'}
+        title={earlier ? 'Earlier' : canUpgrade ? 'Older logs are on a higher plan' : endTitle || 'That is as far back as logs go'}
         aria-label="Earlier"
         onClick={() => (earlier ? onChange(logsV2.shiftWindow(filters, -1, now)) : onLocked())}
       >
@@ -185,6 +188,7 @@ const PeriodControl = ({ filters, now, retentionDays, canUpgrade, onChange, onLo
           filters={filters}
           now={now}
           retentionDays={retentionDays}
+          oldTitle={endTitle}
           onCancel={close}
           onApply={range => {
             setOpen(null);

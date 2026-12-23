@@ -17,7 +17,7 @@ import AccountManager from 'lib/AccountManager';
 import { post } from 'lib/AJAX';
 import B4aLoader from 'components/B4aLoader/B4aLoader.react';
 import { canAccess } from 'lib/serverInfo';
-import { cachedConfig as cachedLogsV2Config, fetchConfig as fetchLogsV2Config } from 'lib/logsV2';
+import { cachedConfig as cachedLogsV2Config, fetchConfig as fetchLogsV2Config, VIEWS as LOGS_V2_VIEWS } from 'lib/logsV2';
 import { openConnect } from 'dashboard/Data/AppOverview/connectEvents';
 import PlanUsageBadge from 'components/Sidebar/PlanUsageBadge.react';
 import { PlugIcon } from 'dashboard/Data/AppOverview/connectIcons.react';
@@ -406,8 +406,11 @@ export default class DashboardView extends React.Component {
       link: '/reports/database-profiler',
     });
 
-    // With the logs explorer on for the app, Logs is one screen and the type is a filter in it.
+    // With the new logs on for the app, Logs has three pages (the most recent logs, the stored days
+    // and the exports) and the type is a filter in them.
     const logsV2 = cachedLogsV2Config(this.context);
+    const logsV2On = !!(logsV2 && logsV2.enabled);
+    const logsV2SubSections = Object.keys(LOGS_V2_VIEWS).map(id => ({ name: LOGS_V2_VIEWS[id].label, link: '/' + LOGS_V2_VIEWS[id].path }));
     if (!logsV2 && !this.askedLogsV2) {
       this.askedLogsV2 = true;
       fetchLogsV2Config(this.context).then(config => {
@@ -421,8 +424,8 @@ export default class DashboardView extends React.Component {
     appSidebarSections.push({
       name: 'Logs',
       icon: 'b4a-logs-icon',
-      link: '/logs',
-      subsections: logsV2 && logsV2.enabled ? undefined : logsSubSections,
+      link: logsV2On ? '/' + LOGS_V2_VIEWS.live.path : '/logs',
+      subsections: logsV2On ? logsV2SubSections : logsSubSections,
     });
 
     appSidebarSections.push({

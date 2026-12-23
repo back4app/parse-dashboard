@@ -1,11 +1,14 @@
 /*
- * Logs explorer: one list for access, info, error and system logs, with the plan
- * as the limit of how far back it goes.
+ * Logs explorer: one list for access, info, error and system logs, in two pages.
+ *   Live     the most recent logs, read from the log database: the same on every plan.
+ *   History  the logs stored in log files, with the numbers and the chart of the period:
+ *            paid plans, as far back as the plan shows.
  *
  * Log content is written by the app and by whoever calls it. It is rendered as
  * text only: no HTML, no links built from it.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import B4aEmptyState from 'components/B4aEmptyState/B4aEmptyState.react';
 import Icon from 'components/Icon/Icon.react';
 import Toolbar from 'components/Toolbar/Toolbar.react';
@@ -194,15 +197,26 @@ const UpdatedAgo = ({ at }) => {
 
 const NO_FRESH = { count: 0, more: false };
 
+// The type tab the list on the screen was asked with.
+const shownType = search => (search.filters && search.filters.type) || 'all';
+
 const EMPTY_LIST = { loading: true, rows: [], cursor: null, done: false, gaps: [], window: null, error: null, more: false, emptyLoads: 0, capped: false, busy: false, limit: null };
 
-const LogsExplorerPanel = ({ app: currentApp, config }) => {
+// view: 'live' or 'history'. links: where the other pages of Logs are ({ live, history, classic }).
+const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} }) => {
   // Same app, new object (the context replaces it while the dashboard loads): nothing to load again.
   const app = useMemo(() => currentApp, [currentApp.slug]);
-  const [filters, setFilters] = useState(() => Object.assign({}, logsV2.DEFAULT_FILTERS));
+  const navigate = useNavigate();
+  const liveView = view === 'live';
+  // How far back this page goes: Live the same for everyone, History what the plan shows.
+  const days = logsV2.viewDays(config, view);
+  const [filters, setFilters] = useState(() => logsV2.defaultFilters(view));
   const [text, setText] = useState('');
-  const [search, setSearch] = useState(() => ({ filters: logsV2.DEFAULT_FILTERS, now: Date.now(), n: 0, reason: 'start' }));
-  const [summary, setSummary] = useState({ loading: true, data: null, key: null, error: false });
+  const [search, setSearch] = useState(() => ({ filters: logsV2.defaultFilters(view), now: Date.now(), n: 0, reason: 'start' }));
+  // The numbers and the chart are of History: Live never asks for them.
+  const [summary, setSummary] = useState({ loading: !liveView, data: null, key: null, error: false });
+  const [coverage, setCoverage] = useState(null);
+  const [refreshes, setRefreshes] = useState(0);
   const [list, setList] = useState(EMPTY_LIST);
   const [openRow, setOpenRow] = useState(null);
   const [exporting, setExporting] = useState({ busy: false, message: null });
@@ -220,8 +234,8 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
   const openUpgrade = useRef(null);
   // A locked period offers the plan that shows it, which is not always the next plan up.
   const openPlan = useRef({});
-  const otherPlans = config.upgrade
-    ? logsV2.periodOptions(config.retentionDays).map(o => o.plan).filter((name, i, all) => name && name !== config.upgrade.name && all.indexOf(name) === i)
+  const otherPlans = config.upgrade && !liveView
+    ? logsV2.periodOptions(days).map(o => o.plan).filter((name, i, all) => name && name !== config.upgrade.name && all.indexOf(name) === i)
     : [];
   const observer = useRef(null);
   const sentinelEl = useRef(null);
@@ -239,7 +253,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
   }, []);
 
   const change = (name, value) => {
-    if (name === 'period' && !logsV2.isPeriodAllowed(value, config.retentionDays)) {
+    if (name === 'period' && !logsV2.isPeriodAllowed(value, days)) {
       return;
     }
     start(Object.assign({}, filters, { [name]: value, q: text }), 'filters');
@@ -249,6 +263,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
     if (e && e.preventDefault) {
       e.preventDefault();
     }
+    setRefreshes(n => n + 1);
     start(Object.assign({}, filters, { q: text }), 'refresh');
   };
 
@@ -295,10 +310,10 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
 
   // The numbers are about requests and do not follow the text: typing does not ask for them again.
   const loadSummary = useCallback((s, quiet) => {
-    if (!logsV2.requestFiltersApply(s.filters.type)) {
+    if (liveView || !logsV2.requestFiltersApply(s.filters.type)) {
       return;
     }
-    const sp = logsV2.summaryParams(s.filters, s.now);
+    const sp = logsV2.viewParams(view, logsV2.summaryParams(s.filters, s.now));
     const key = [sp.from, sp.to, sp.status, sp.method, sp.slowerThan].map(v => (typeof v === 'number' ? Math.ceil(v / 60000) : v)).join('|');
     if (key === summaryKey.current && s.reason === 'text' && !quiet) {
       return;
@@ -312,12 +327,12 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
       data => (summaryRun.current === sid ? setSummary({ loading: false, data, key, error: false }) : null),
       () => (summaryRun.current === sid ? setSummary(prev => (quiet && prev.data ? prev : { loading: false, data: null, key, error: true })) : null)
     );
-  }, [app]);
+  }, [app, view, liveView]);
 
   useEffect(() => {
     const id = ++run.current;
     const quiet = search.reason === 'poll';
-    const params = logsV2.buildParams(search.filters, search.now);
+    const params = logsV2.viewParams(view, logsV2.buildParams(search.filters, search.now));
     if (!quiet) {
       setOpenRow(null);
       setFresh(NO_FRESH);
@@ -337,7 +352,19 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
       },
       err => (run.current === id ? setList(Object.assign({}, EMPTY_LIST, { loading: false, done: true, error: logsV2.errorMessage(err) })) : null)
     );
-  }, [search, app, loadPages, loadSummary]);
+  }, [search, app, view, loadPages, loadSummary]);
+
+  // History says how far the log files go: asked when the page opens and on every refresh.
+  useEffect(() => {
+    if (liveView) {
+      return undefined;
+    }
+    let on = true;
+    logsV2.fetchCoverage(app).then(c => (on ? setCoverage(c && typeof c === 'object' ? c : null) : null), () => undefined);
+    return () => {
+      on = false;
+    };
+  }, [app, liveView, refreshes]);
 
   // Big days the numbers know about before the list reaches them: ask for them as soon as the period
   // shows them, and look at the numbers again (not the list, which would lose its place).
@@ -351,14 +378,14 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
       wanted.forEach(d => {
         prepared.current[d] = true;
       });
-      logsV2.prepareDays(app, wanted).catch(() => undefined);
+      logsV2.prepareDays(app, wanted, view).catch(() => undefined);
     }
     const timer = setTimeout(() => {
       summaryPolls.current += 1;
       setSummaryTick(n => n + 1);
     }, PREPARE_POLL_MS);
     return () => clearTimeout(timer);
-  }, [summaryDays, summaryTick, app]);
+  }, [summaryDays, summaryTick, app, view]);
 
   useEffect(() => {
     if (summaryTick > 0) {
@@ -366,15 +393,16 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
     }
   }, [summaryTick, loadSummary]);
 
-  // New logs: while the period ends now, the tab is on the screen and someone is using it, ask every
-  // few seconds how many arrived. The list does not move by itself: the count is shown and a click loads them.
+  // New logs (Live only: log files do not change by the minute): while the period ends now, the tab is
+  // on the screen and someone is using it, ask every few seconds how many arrived. The list does not
+  // move by itself: the count is shown and a click loads them.
   const newestShown = list.rows.length ? list.rows[0].t : null;
   const listSettled = !list.loading && !list.error;
   useEffect(() => {
-    if (!listSettled || !logsV2.isLive(search.filters, Date.now())) {
+    if (!liveView || !listSettled || !logsV2.isLive(search.filters, Date.now())) {
       return undefined;
     }
-    const params = logsV2.freshParams(search.filters, search.now, logsV2.freshSince(newestShown === null ? [] : [{ t: newestShown }], search.now));
+    const params = logsV2.viewParams(view, logsV2.freshParams(search.filters, search.now, logsV2.freshSince(newestShown === null ? [] : [{ t: newestShown }], search.now)));
     let stopped = false;
     let asking = false;
     let lastAsk = Date.now();
@@ -421,7 +449,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
       window.removeEventListener('keydown', wake);
       window.removeEventListener('scroll', wake, true);
     };
-  }, [listSettled, newestShown, search, app]);
+  }, [listSettled, newestShown, search, app, view, liveView]);
 
   // Days too big to read at once are prepared in the background: ask for them once and look again.
   useEffect(() => {
@@ -434,7 +462,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
       wanted.forEach(d => {
         prepared.current[d] = true;
       });
-      logsV2.prepareDays(app, wanted).catch(() => undefined);
+      logsV2.prepareDays(app, wanted, view).catch(() => undefined);
     }
     const timer = setTimeout(() => {
       polls.current += 1;
@@ -442,7 +470,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
       setSearch({ filters: current.filters, now: current.now, n: current.n + 1, reason: 'poll' });
     }, PREPARE_POLL_MS);
     return () => clearTimeout(timer);
-  }, [list.gaps, list.loading, app]);
+  }, [list.gaps, list.loading, app, view]);
 
   const loadMore = useCallback(() => {
     const cur = latest.current.list;
@@ -452,7 +480,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
     }
     const id = run.current;
     setList(prev => Object.assign({}, prev, { more: true }));
-    loadPages(id, logsV2.buildParams(s.filters, s.now), cur.cursor, { rows: [], gaps: [], window: cur.window }, 0).then(
+    loadPages(id, logsV2.viewParams(view, logsV2.buildParams(s.filters, s.now)), cur.cursor, { rows: [], gaps: [], window: cur.window }, 0).then(
       page => {
         if (!page) {
           return;
@@ -475,7 +503,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
       },
       err => (run.current === id ? setList(prev => Object.assign({}, prev, { more: false, error: logsV2.errorMessage(err) })) : null)
     );
-  }, [loadPages]);
+  }, [loadPages, view]);
 
   // Infinite scroll: the next page loads when the end of the list comes near the screen.
   const sentinel = useCallback(el => {
@@ -516,11 +544,12 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
     if (e && e.preventDefault) {
       e.preventDefault();
     }
-    if (exporting.busy) {
+    // The CSV of a search comes from the log files, like every export: it is offered in History.
+    if (exporting.busy || liveView) {
       return;
     }
     setExporting({ busy: true, message: null });
-    logsV2.exportCsv(app, logsV2.buildParams(search.filters, search.now)).then(
+    logsV2.exportCsv(app, logsV2.viewParams(view, logsV2.buildParams(search.filters, search.now))).then(
       blob => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -538,16 +567,19 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
 
   const allGaps = list.gaps.concat(summaryDays ? summaryDays.split(',').map(day => ({ day, state: 'preparing' })) : []);
   const notices = logsV2.gapMessage(allGaps.filter((g, i, all) => all.findIndex(o => o.day === g.day && o.state === g.state) === i).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)));
-  const freshText = logsV2.freshLabel(fresh.count, fresh.more);
-  const live = logsV2.isLive(search.filters, Date.now());
+  const freshText = liveView ? logsV2.freshLabel(fresh.count, fresh.more) : null;
+  // The period ends now, so a refresh brings newer logs.
+  const endsNow = logsV2.isLive(search.filters, Date.now());
+  const coverageLine = liveView ? null : logsV2.coverageText(coverage);
+  const missingTypes = liveView ? null : logsV2.missingTypesText(coverage, shownType(search));
   const requestsView = logsV2.requestFiltersApply(filters.type);
   const shownFilters = search.filters;
   const requestCols = logsV2.requestFiltersApply(shownFilters.type);
   const accessOnlyInAll = shownFilters.type === 'all' && logsV2.hasAccessOnlyFilter(shownFilters);
   const summaryForCount = !summary.loading && summary.key === summaryKey.current ? summary.data : null;
-  const busy = list.loading || summary.loading;
+  const busy = list.loading || (!liveView && summary.loading);
   const ioMissing = typeof window.IntersectionObserver !== 'function';
-  const reachedCut = list.done && list.window && (list.window.cut || logsV2.reachesPlanLimit(logsV2.windowOf(shownFilters, search.now).from, search.now, config.retentionDays));
+  const reachedCut = !liveView && list.done && list.window && (list.window.cut || logsV2.reachesPlanLimit(logsV2.windowOf(shownFilters, search.now).from, search.now, days));
   const searched = !!(shownFilters.q || '').trim() || logsV2.hasAccessOnlyFilter(shownFilters);
   const countText = list.loading && !list.rows.length ? 'Loading logs' : logsV2.listCount(list.rows.length, list.done, shownFilters, summaryForCount);
 
@@ -574,8 +606,10 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
           <PeriodControl
             filters={filters}
             now={Date.now()}
-            retentionDays={config.retentionDays}
-            canUpgrade={!!config.upgrade}
+            retentionDays={days}
+            canUpgrade={!liveView && !!config.upgrade}
+            hideLocked={liveView}
+            endTitle={liveView ? 'Live goes back ' + days + ' days. Older logs are in History.' : undefined}
             onChange={setWindow}
             onLocked={plan => {
               const open = (plan && openPlan.current[plan]) || openUpgrade.current;
@@ -584,7 +618,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
           />
         </div>
 
-        <UpgradeLine config={config} logView onTrigger={open => { openUpgrade.current = open; }} />
+        {liveView ? null : <UpgradeLine config={config} logView onTrigger={open => { openUpgrade.current = open; }} />}
         {otherPlans.map(name => (
           <UpgradeGateButton
             key={name}
@@ -638,7 +672,32 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
           <span className={styles.resultCount} aria-live="polite">{countText}</span>
         </div>
 
-        {requestsView ? (
+        {liveView ? (
+          <div className={styles.hint}>
+            <Icon name="b4a-info-circle" width={14} height={14} />
+            <span>
+              {logsV2.LIVE_TEXT}{' '}
+              {links.history ? <Link className={styles.linkButton} to={links.history}>Open History</Link> : null}
+            </span>
+          </div>
+        ) : null}
+        {coverageLine ? (
+          <div className={styles.hint}>
+            <Icon name="b4a-info-circle" width={14} height={14} />
+            <span>
+              {coverageLine}{' '}
+              {links.live ? <Link className={styles.linkButton} to={links.live}>Open Live</Link> : null}
+            </span>
+          </div>
+        ) : null}
+        {missingTypes ? (
+          <div className={styles.notice}>
+            <Icon name="b4a-info-circle" width={14} height={14} />
+            <span>{missingTypes}</span>
+          </div>
+        ) : null}
+
+        {liveView ? null : requestsView ? (
           <Overview state={summary} search={search} onRange={zoom} />
         ) : (
           <div className={styles.hint}>
@@ -697,14 +756,30 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
                   secondaryCta="Refresh"
                   secondaryAction={refresh}
                 />
+              ) : liveView ? (
+                <React.Fragment>
+                  <B4aEmptyState
+                    title="No logs in this period"
+                    description="Access logs, console output and errors of your app show up here as they arrive, which can take a few minutes. Whole days of logs are in History."
+                    cta="Refresh"
+                    action={refresh}
+                    secondaryCta="Learn more"
+                    secondaryAction={DOCS_URL}
+                  />
+                  {links.classic ? (
+                    <div className={styles.emptyNote}>
+                      The previous log pages are still there: <Link className={styles.linkButton} to={links.classic}>open System, Info, Error and Access</Link>.
+                    </div>
+                  ) : null}
+                </React.Fragment>
               ) : (
                 <B4aEmptyState
                   title="No logs in this period"
-                  description="Access logs, console output and errors of your app show up here. New logs can take a few minutes to arrive."
-                  cta="Refresh"
-                  action={refresh}
-                  secondaryCta="Learn more"
-                  secondaryAction={DOCS_URL}
+                  description="History shows the logs stored in log files. The most recent logs of your app are in Live."
+                  cta="Open Live"
+                  action={() => (links.live ? navigate(links.live) : null)}
+                  secondaryCta="Refresh"
+                  secondaryAction={refresh}
                 />
               )}
             </div>
@@ -722,6 +797,8 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
             <div className={styles.listFoot}>
               {list.more ? (
                 <React.Fragment><Spinner /><span>Loading older logs...</span></React.Fragment>
+              ) : list.capped && liveView ? (
+                <span>The list stops at {logsV2.formatNumber(logsV2.MAX_LIST_ROWS)} logs. Narrow the period or the filters to see older ones.</span>
               ) : list.capped ? (
                 <span>
                   The list stops at {logsV2.formatNumber(logsV2.MAX_LIST_ROWS)} logs. Narrow the period or the filters to see older ones, or{' '}
@@ -733,6 +810,11 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
                 <span>
                   Many searches are running right now.{' '}
                   <a href="#" className={styles.linkButton} onClick={keepSearching}>Try again</a>
+                </span>
+              ) : list.done && liveView ? (
+                <span>
+                  End of the live logs for this period.{' '}
+                  {links.history ? <Link className={styles.linkButton} to={links.history}>Older logs are in History</Link> : null}
                 </span>
               ) : list.done ? (
                 <span>End of the logs for this period.</span>
@@ -751,15 +833,17 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
 
         {reachedCut ? <UpgradeLine config={config} text={logsV2.cutText(config)} bottom /> : null}
       </div>
-      <Toolbar section="Logs" subsection="Explorer">
-        {live && !busy && freshText ? (
+      <Toolbar section="Logs" subsection={logsV2.VIEWS[view] ? logsV2.VIEWS[view].label : ''}>
+        {liveView && endsNow && !busy && freshText ? (
           <a className={styles.toolbarFresh} onClick={refresh} title="Load the new logs">{freshText}</a>
-        ) : live && !busy && asOf ? (
+        ) : liveView && endsNow && !busy && asOf ? (
           <UpdatedAgo at={asOf} />
         ) : null}
-        <a className={cx(styles.toolbarButton, exporting.busy && styles.toolbarButtonDisabled)} onClick={download} title="Export this search as CSV">
-          <Icon name="b4a-download" width={18} height={18} />
-        </a>
+        {liveView ? null : (
+          <a className={cx(styles.toolbarButton, exporting.busy && styles.toolbarButtonDisabled)} onClick={download} title="Export this search as CSV">
+            <Icon name="b4a-download" width={18} height={18} />
+          </a>
+        )}
         <a className={cx(styles.toolbarButton, busy && styles.toolbarButtonDisabled)} onClick={!busy ? refresh : undefined} title="Refresh">
           <Icon name="b4a-refresh-icon" width={18} height={18} />
         </a>

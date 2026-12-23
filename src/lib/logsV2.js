@@ -52,6 +52,52 @@ export const SLOW_OPTIONS = [
 // The list stops growing here; past it, a narrower search or the CSV export.
 export const MAX_LIST_ROWS = 5000;
 
+/* The three pages of Logs. Live reads the log database; History and Exports read the log files. */
+
+export const VIEWS = {
+  live: { id: 'live', label: 'Live', path: 'logs/live' },
+  history: { id: 'history', label: 'History', path: 'logs/history' },
+  exports: { id: 'exports', label: 'Exports', path: 'logs/exports' },
+};
+
+// The line under the filters of Live.
+export const LIVE_TEXT = 'Live shows the most recent logs of your app. Whole days of logs are in History.';
+
+// How far back Live goes: the same on every plan.
+export function liveDaysOf(config) {
+  return config && Number(config.liveDays) > 0 ? Number(config.liveDays) : 7;
+}
+
+// How far back History and Exports go on the plan of the app; 0 when the plan does not have them.
+export function historyDaysOf(config) {
+  if (!config) {
+    return 0;
+  }
+  if (typeof config.historyDays === 'number') {
+    return config.historyDays > 0 ? config.historyDays : 0;
+  }
+  return Number(config.retentionDays) > 1 ? Number(config.retentionDays) : 0;
+}
+
+export function viewDays(config, view) {
+  return view === 'live' ? liveDaysOf(config) : historyDaysOf(config);
+}
+
+// What a page opens with. Log files hold whole days, so History starts wider than Live.
+export function defaultFilters(view) {
+  return Object.assign({}, DEFAULT_FILTERS, view === 'history' ? { period: '3d' } : null);
+}
+
+// The parameters of a request, with the page it is asked from.
+export function viewParams(view, params) {
+  return view ? Object.assign({}, params, { view }) : params;
+}
+
+// The periods a page offers without a lock: Live has no plan limit, so the ones it does not reach are left out.
+export function reachablePeriods(days) {
+  return periodOptions(days).filter(p => !p.locked);
+}
+
 // period: one of PERIODS (it ends now, or at "end" after the arrows moved it back) or 'custom' (from, to).
 export const DEFAULT_FILTERS = { type: 'all', period: '24h', end: null, from: null, to: null, status: '', method: '', slowerThan: '', q: '' };
 
@@ -660,6 +706,240 @@ export function exportErrorMessage(err) {
   return 'The export is temporarily unavailable. Try again in a moment.';
 }
 
+/* What the log files cover (History) */
+
+const TYPE_NAMES = { access: 'Access', info: 'Info', error: 'Error', system: 'System' };
+const TYPE_ORDER = ['access', 'info', 'error', 'system'];
+
+// 'YYYY-MM-DD' (a UTC day) as "Dec 22"; '' when it is not a day.
+export function formatUtcDay(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
+  const month = m ? MONTHS[Number(m[2]) - 1] : null;
+  return month && Number(m[3]) >= 1 && Number(m[3]) <= 31 ? month + ' ' + Number(m[3]) : '';
+}
+
+// A moment in local time: "Dec 23, 03:19".
+export function formatMoment(ms) {
+  const d = new Date(ms);
+  return isNaN(d.getTime()) ? '' : MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+// "Info", "Info and Error", "Info, Error and System".
+function listWords(words) {
+  return words.length <= 1 ? words.join('') : words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
+}
+
+// The sentence of History (or of Exports) about the files it reads. coverage: the answer of /coverage, null while unknown.
+export function coverageText(coverage, page) {
+  if (!coverage || typeof coverage !== 'object') {
+    return null;
+  }
+  const what = page === 'exports' ? 'Exports are made from the logs stored in log files' : 'History shows the logs stored in log files';
+  const day = formatUtcDay(coverage.newestDay);
+  if (!day) {
+    return what + ', and this app has none yet. Its most recent logs are in Live.';
+  }
+  const received = isTime(coverage.receivedAt) && coverage.receivedAt > 0 ? ', received ' + formatMoment(coverage.receivedAt) : '';
+  return what + '. The newest file is of ' + day + ' (UTC)' + received + '. More recent logs are in Live.';
+}
+
+// The types the log files do not hold, among the ones the list is asked for.
+export function typesWithoutFiles(coverage, type) {
+  if (!coverage || !formatUtcDay(coverage.newestDay) || !Array.isArray(coverage.types)) {
+    return [];
+  }
+  const wanted = !type || type === 'all' ? TYPE_ORDER : [type];
+  return wanted.filter(t => TYPE_NAMES[t] && coverage.types.indexOf(t) < 0);
+}
+
+export function missingTypesText(coverage, type) {
+  const missing = typesWithoutFiles(coverage, type);
+  if (!missing.length) {
+    return null;
+  }
+  return listWords(missing.map(t => TYPE_NAMES[t])) + ' logs are not stored in log files yet. They are in Live.';
+}
+
+/* Exports: whole UTC days of the log files, as files to download */
+
+// The types an export starts with: the ones the log files hold, or all of them while that is not known.
+export function exportDefaultTypes(coverage) {
+  const have = coverage && Array.isArray(coverage.types) ? TYPE_ORDER.filter(t => coverage.types.indexOf(t) >= 0) : [];
+  return have.length ? have : TYPE_ORDER.slice();
+}
+
+// Under the types of a new export: the chosen ones that have no log file yet.
+export function exportTypesNote(coverage, types) {
+  const missing = typesWithoutFiles(coverage, 'all').filter(t => (types || []).indexOf(t) >= 0);
+  if (!missing.length) {
+    return null;
+  }
+  return listWords(missing.map(t => TYPE_NAMES[t])) + ' logs are not stored in log files yet: the export will have no file for them.';
+}
+
+// What an export of these days and types gives.
+export function exportPlanText(from, to, types) {
+  const files = countUtcDays(from, to) * (types || []).length;
+  if (!files) {
+    return '';
+  }
+  return files === 1 ? 'One compressed CSV file (.csv.gz).' : 'Up to ' + formatNumber(files) + ' files: one compressed CSV (.csv.gz) per day and type.';
+}
+
+export const EXPORT_POLL_MS = 5000;
+
+export function utcDay(ms) {
+  const d = new Date(ms);
+  return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+}
+
+export function addUtcDays(day, n) {
+  const t = Date.parse(day + 'T00:00:00Z');
+  return isNaN(t) ? '' : utcDay(t + n * DAY);
+}
+
+// How many days a range of UTC days has; 0 when it is not a range.
+export function countUtcDays(from, to) {
+  const a = Date.parse(from + 'T00:00:00Z'), b = Date.parse(to + 'T00:00:00Z');
+  return isNaN(a) || isNaN(b) || b < a ? 0 : Math.round((b - a) / DAY) + 1;
+}
+
+// The first and the last day an export may ask for: what the plan shows, up to today (UTC).
+export function exportBounds(now, days) {
+  const n = Number(days) > 0 ? Number(days) : 0;
+  return { min: utcDay(now - n * DAY), max: utcDay(now) };
+}
+
+// One-click ranges: yesterday, and everything of the last 7, 14 or 28 days the plan shows.
+export function exportPresets(now, days) {
+  const b = exportBounds(now, days);
+  const yesterday = addUtcDays(b.max, -1);
+  const out = [{ id: 'yesterday', label: 'Yesterday', from: yesterday < b.min ? b.min : yesterday, to: yesterday < b.min ? b.min : yesterday }];
+  [7, 14, 28].filter(n => n <= days).forEach(n => {
+    const from = addUtcDays(b.max, -n);
+    out.push({ id: n + 'd', label: 'Last ' + n + ' days', from: from < b.min ? b.min : from, to: b.max });
+  });
+  return out;
+}
+
+// What is wrong with a request for an export, or null: days in order and inside the plan, one type at least.
+export function exportProblem(from, to, types, now, days) {
+  const b = exportBounds(now, days);
+  if (!countUtcDays(from, to)) {
+    return 'Choose the first and the last day.';
+  }
+  if (from < b.min || to > b.max) {
+    return 'Choose days between ' + formatUtcDay(b.min) + ' and ' + formatUtcDay(b.max) + ' (UTC): that is what your plan shows.';
+  }
+  if (!Array.isArray(types) || !types.length) {
+    return 'Choose at least one type of log.';
+  }
+  return null;
+}
+
+// "Dec 22" or "Dec 16 – Dec 22".
+export function exportDaysText(from, to) {
+  const a = formatUtcDay(from), b = formatUtcDay(to);
+  return a === b || !b ? a : a + ' – ' + b;
+}
+
+export function exportTypesText(types) {
+  const list = TYPE_ORDER.filter(t => (types || []).indexOf(t) >= 0);
+  return list.length === TYPE_ORDER.length ? 'All types' : list.map(t => TYPE_NAMES[t]).join(', ');
+}
+
+export function isExportActive(e) {
+  return !!e && (e.status === 'queued' || e.status === 'running');
+}
+
+// The state of an export in a few words, and its tone: 'wait', 'ok', 'none' (ready, with no log in it) or 'error'.
+export function exportStatus(e) {
+  if (!e) {
+    return { text: '', tone: 'wait' };
+  }
+  if (e.status === 'queued') {
+    return { text: 'Waiting to start', tone: 'wait' };
+  }
+  if (e.status === 'running') {
+    const total = Number(e.total) > 0 ? Number(e.total) : 0;
+    const done = Math.min(Number(e.done) || 0, total);
+    return { text: total ? 'Preparing: ' + Math.floor((done / total) * 100) + '%' : 'Preparing', tone: 'wait', progress: total ? done / total : 0 };
+  }
+  if (e.status === 'ready') {
+    return (e.files || []).length ? { text: 'Ready', tone: 'ok' } : { text: 'No logs found', tone: 'none' };
+  }
+  return { text: 'Could not be completed', tone: 'error' };
+}
+
+// "3 files, 1.2 GB, 1,234,567 logs" of a finished export.
+export function exportSizeText(e) {
+  const n = (e && e.files ? e.files : []).length;
+  if (!n) {
+    return '';
+  }
+  return n + (n === 1 ? ' file, ' : ' files, ') + formatSize(e.bytes) + ', ' + plural(Number(e.rows) || 0, 'log');
+}
+
+// Sizes of files: up to GB.
+export function formatSize(n) {
+  if (typeof n !== 'number' || !isFinite(n)) {
+    return '-';
+  }
+  return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : formatBytes(n);
+}
+
+// How long the files of a finished export are still kept.
+export function keptText(expiresAt, now) {
+  if (!isTime(expiresAt)) {
+    return '';
+  }
+  const left = expiresAt - now;
+  if (left <= 0) {
+    return 'Being removed';
+  }
+  if (left < HOUR) {
+    return 'Kept for ' + Math.max(1, Math.ceil(left / MINUTE)) + ' min more';
+  }
+  return 'Kept for ' + Math.ceil(left / HOUR) + ' h more';
+}
+
+// The files of an export, one line per day (newest first), the types in the order of the tabs.
+export function filesByDay(files) {
+  const days = {};
+  (files || []).forEach(f => {
+    if (f && typeof f.day === 'string' && TYPE_NAMES[f.type]) {
+      (days[f.day] = days[f.day] || []).push(f);
+    }
+  });
+  return Object.keys(days).sort().reverse().map(day => ({
+    day,
+    files: days[day].sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type)).map(f => Object.assign({}, f, { label: TYPE_NAMES[f.type] })),
+  }));
+}
+
+// Why an export could not be asked for.
+export function createExportError(err, maxActive) {
+  const res = err && err.response;
+  const status = res && res.status;
+  const reason = res && res.data && res.data.reason;
+  if (status === 429 && reason === 'active') {
+    return 'There ' + (maxActive === 1 ? 'is 1 export' : 'are ' + (maxActive || 2) + ' exports') + ' in progress already. Wait for one to end, or cancel it.';
+  }
+  if (status === 429 && reason === 'count') {
+    return 'Export limit reached for today. Try again tomorrow (UTC).';
+  }
+  if (status === 429) {
+    return 'Too many requests. Wait a minute and try again.';
+  }
+  if (status === 400) {
+    return 'These days are not valid for an export. Choose them again.';
+  }
+  if (status === 403) {
+    return res.data && res.data.reason === 'plan' ? 'Exports are on paid plans.' : 'You do not have access to the logs of this app.';
+  }
+  return 'Exports are temporarily unavailable. Try again in a moment.';
+}
+
 /* API */
 
 // eslint-disable-next-line no-undef
@@ -704,8 +984,30 @@ export function fetchFresh(app, params) {
   return axios.get(base(app) + '/fresh', { withCredentials: true, params }).then(r => r.data);
 }
 
-export function prepareDays(app, days) {
-  return axios.post(base(app) + '/prepare', { days }, { withCredentials: true }).then(r => r.data);
+export function prepareDays(app, days, view) {
+  return axios.post(base(app) + '/prepare', view ? { days, view } : { days }, { withCredentials: true }).then(r => r.data);
+}
+
+export function fetchCoverage(app) {
+  return axios.get(base(app) + '/coverage', { withCredentials: true }).then(r => r.data);
+}
+
+export function fetchExports(app) {
+  return axios.get(base(app) + '/exports', { withCredentials: true }).then(r => r.data);
+}
+
+export function createExport(app, body) {
+  return axios.post(base(app) + '/exports', { from: body.from, to: body.to, types: body.types }, { withCredentials: true }).then(r => r.data);
+}
+
+// Cancels an export in progress, or deletes a finished one with its files.
+export function removeExport(app, id) {
+  return axios.post(base(app) + '/exports/' + encodeURIComponent(id) + '/cancel', {}, { withCredentials: true }).then(r => r.data);
+}
+
+// The address of one file of a finished export. The browser opens it with the session of the dashboard.
+export function exportFileUrl(app, id, name) {
+  return base(app) + '/exports/' + encodeURIComponent(id) + '/files/' + encodeURIComponent(name);
 }
 
 export function exportCsv(app, params) {

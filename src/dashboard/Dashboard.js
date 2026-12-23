@@ -382,8 +382,11 @@ class Dashboard extends React.Component {
       <Route>
         <Route path="info" element={<InfoLogs />} />
         <Route path="error" element={<ErrorLogs />} />
-        {/* The explorer opens when the API has it on for the app; otherwise it goes to System, as before. */}
-        <Route index element={<LogsExplorer />} />
+        {/* With the new logs on for the app, /logs opens Live; otherwise it goes to System, as before. */}
+        <Route index element={<LogsExplorer key="index" />} />
+        <Route path="live" element={<LogsExplorer key="live" view="live" />} />
+        <Route path="history" element={<LogsExplorer key="history" view="history" />} />
+        <Route path="exports" element={<LogsExplorer key="exports" view="exports" />} />
         <Route path="system" element={<SystemLogs />} />
         <Route path="access" element={<AccessLogs /> } />
       </Route>
