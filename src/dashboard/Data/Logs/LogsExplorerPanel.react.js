@@ -603,19 +603,17 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
               </button>
             ))}
           </div>
-          <PeriodControl
+          {liveView ? null : <PeriodControl
             filters={filters}
             now={Date.now()}
             retentionDays={days}
-            canUpgrade={!liveView && !!config.upgrade}
-            hideLocked={liveView}
-            endTitle={liveView ? 'Live goes back ' + days + ' days. Older logs are in History.' : undefined}
+            canUpgrade={!!config.upgrade}
             onChange={setWindow}
             onLocked={plan => {
               const open = (plan && openPlan.current[plan]) || openUpgrade.current;
               return open ? open() : null;
             }}
-          />
+          />}
         </div>
 
         {liveView ? null : <UpgradeLine config={config} logView onTrigger={open => { openUpgrade.current = open; }} />}
@@ -750,7 +748,7 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
               ) : searched ? (
                 <B4aEmptyState
                   title="No logs match this search"
-                  description="Nothing in this period matches the search or the filters. Try a longer period, or clear the filters."
+                  description={liveView ? 'Nothing in Live matches the search or the filters. Clear them, or look in History.' : 'Nothing in this period matches the search or the filters. Try a longer period, or clear the filters.'}
                   cta={logsV2.hasAccessOnlyFilter(shownFilters) ? 'Clear filters' : 'Clear search'}
                   action={clearFilters}
                   secondaryCta="Refresh"
@@ -759,7 +757,7 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
               ) : liveView ? (
                 <React.Fragment>
                   <B4aEmptyState
-                    title="No logs in this period"
+                    title="No logs yet"
                     description="Access logs, console output and errors of your app show up here as they arrive, which can take a few minutes. Whole days of logs are in History."
                     cta="Refresh"
                     action={refresh}
@@ -798,7 +796,7 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
               {list.more ? (
                 <React.Fragment><Spinner /><span>Loading older logs...</span></React.Fragment>
               ) : list.capped && liveView ? (
-                <span>The list stops at {logsV2.formatNumber(logsV2.MAX_LIST_ROWS)} logs. Narrow the period or the filters to see older ones.</span>
+                <span>The list stops at {logsV2.formatNumber(logsV2.MAX_LIST_ROWS)} logs. Use the search or the filters to find older ones.</span>
               ) : list.capped ? (
                 <span>
                   The list stops at {logsV2.formatNumber(logsV2.MAX_LIST_ROWS)} logs. Narrow the period or the filters to see older ones, or{' '}
@@ -813,7 +811,7 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
                 </span>
               ) : list.done && liveView ? (
                 <span>
-                  End of the live logs for this period.{' '}
+                  End of the live logs.{' '}
                   {links.history ? <Link className={styles.linkButton} to={links.history}>Older logs are in History</Link> : null}
                 </span>
               ) : list.done ? (

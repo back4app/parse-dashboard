@@ -388,8 +388,8 @@ describe('the three pages: Live, History and Exports', () => {
     expect(logsV2.viewDays({ liveDays: 7, historyDays: 0 }, 'exports')).toBe(0);
   });
 
-  it('Live opens on the last 24 hours and History on the last 3 days; every request says its page', () => {
-    expect(logsV2.defaultFilters('live')).toEqual(logsV2.DEFAULT_FILTERS);
+  it('Live shows all it holds and History opens on the last 3 days; every request says its page', () => {
+    expect(logsV2.defaultFilters('live')).toEqual(Object.assign({}, logsV2.DEFAULT_FILTERS, { period: '7d' }));
     expect(logsV2.defaultFilters('history')).toEqual(Object.assign({}, logsV2.DEFAULT_FILTERS, { period: '3d' }));
     expect(logsV2.defaultFilters('live')).not.toBe(logsV2.DEFAULT_FILTERS);
     expect(logsV2.isPeriodAllowed(logsV2.defaultFilters('history').period, 7)).toBe(true);

@@ -85,7 +85,8 @@ export function viewDays(config, view) {
 
 // What a page opens with. Log files hold whole days, so History starts wider than Live.
 export function defaultFilters(view) {
-  return Object.assign({}, DEFAULT_FILTERS, view === 'history' ? { period: '3d' } : null);
+  // Live has no period to choose: it shows everything it holds, newest first.
+  return Object.assign({}, DEFAULT_FILTERS, view === 'history' ? { period: '3d' } : view === 'live' ? { period: '7d' } : null);
 }
 
 // The parameters of a request, with the page it is asked from.
