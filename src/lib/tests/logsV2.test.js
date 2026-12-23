@@ -598,13 +598,6 @@ describe('the three pages: Live, History and Exports', () => {
     expect(logsV2.exportCurrentText(Object.assign({}, running, { current: null }))).toBe('');
     expect(logsV2.exportCurrentText(Object.assign({}, running, { current: { day: 'x', type: 'access' } }))).toBe('');
     expect(logsV2.exportCurrentText(Object.assign({}, running, { status: 'ready' }))).toBe('');
-    expect(logsV2.exportEtaText(running, now)).toBe('about 2 min left');
-    expect(logsV2.exportEtaText(Object.assign({}, running, { progress: 0.8 }), now)).toBe('less than a minute left');
-    expect(logsV2.exportEtaText(Object.assign({}, running, { progress: 0.01, startedAt: now - 3 * 3600000 }), now)).toBe('');
-    expect(logsV2.exportEtaText(Object.assign({}, running, { progress: 0.1, startedAt: now - 3600000 }), now)).toBe('about 9 h left');
-    expect(logsV2.exportEtaText(Object.assign({}, running, { startedAt: now - 5000 }), now)).toBe('');          // too early to say
-    expect(logsV2.exportEtaText(Object.assign({}, running, { startedAt: null }), now)).toBe('');
-    expect(logsV2.exportEtaText({ status: 'queued', progress: 0.5, startedAt: now - 60000 }, now)).toBe('');
     expect(logsV2.exportDayState({ files: [], ready: false, exportId: null })).toBe('new');
     expect(logsV2.exportDayState({ files: [{}], ready: false, exportId: 'x' })).toBe('preparing');
     expect(logsV2.exportDayState({ files: [{}], ready: false, exportId: null })).toBe('files');

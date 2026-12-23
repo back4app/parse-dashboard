@@ -980,24 +980,6 @@ export function exportCurrentText(e) {
   return TYPE_NAMES[c.type] + ' logs of ' + formatUtcDay(c.day) + (total > 1 ? ' · file ' + n + ' of ' + total : '');
 }
 
-// How long a running export still takes, from how far it got since it started. Nothing while that
-// says little: the first seconds, and before it is a twentieth of the way.
-export const EXPORT_ETA_AFTER_MS = 15000;
-export function exportEtaText(e, now) {
-  if (!e || e.status !== 'running' || !isTime(e.startedAt) || !isTime(now) || typeof e.progress !== 'number') {
-    return '';
-  }
-  const elapsed = now - e.startedAt;
-  if (elapsed < EXPORT_ETA_AFTER_MS || e.progress < 0.05 || e.progress >= 1) {
-    return '';
-  }
-  const left = (elapsed * (1 - e.progress)) / e.progress;
-  if (left < MINUTE) {
-    return 'less than a minute left';
-  }
-  return left < HOUR ? 'about ' + Math.round(left / MINUTE) + ' min left' : 'about ' + Math.round(left / HOUR) + ' h left';
-}
-
 // One line of "by day": what the page shows for a day that has log files.
 //   'preparing' (an export is on it), 'files' (ready to download), 'none' (prepared: no log in it) or 'new'.
 export function exportDayState(entry) {

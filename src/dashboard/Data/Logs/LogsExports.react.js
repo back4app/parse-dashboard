@@ -46,11 +46,10 @@ const FileLink = ({ app, exportId, file }) => (
   </a>
 );
 
-// An export that waits or runs: how far it is, what it is doing and about how long it still takes.
-const Running = ({ item, now }) => {
+// An export that waits or runs: how far it is and what it is doing.
+const Running = ({ item }) => {
   const status = logsV2.exportStatus(item);
   const doing = logsV2.exportCurrentText(item);
-  const eta = logsV2.exportEtaText(item, now);
   return (
     <React.Fragment>
       <span className={styles.exState}>
@@ -63,7 +62,6 @@ const Running = ({ item, now }) => {
         </span>
       ) : null}
       {doing ? <span className={styles.exDetail}>{doing}</span> : null}
-      {eta ? <span className={styles.exDetail}>{eta}</span> : null}
     </React.Fragment>
   );
 };
@@ -319,7 +317,7 @@ const LogsExports = ({ app: currentApp, config, links = {} }) => {
                           {logsV2.exportTypesText(entry.types)}
                         </span>
                         <span className={styles.exStatus}>
-                          {what === 'preparing' && item ? <Running item={item} now={now} /> : null}
+                          {what === 'preparing' && item ? <Running item={item} /> : null}
                           {what === 'files' ? files.map(f => <FileLink key={f.name} app={app} exportId={f.exportId} file={f} />) : null}
                           {what === 'files' ? <span className={styles.exDetail}>{logsV2.keptText(entry.expiresAt, now)}</span> : null}
                           {what === 'none' ? <span className={styles.exDetail}>The log files of this day have no log.</span> : null}
@@ -465,7 +463,7 @@ const LogsExports = ({ app: currentApp, config, links = {} }) => {
                         <span className={styles.exDays}>{logsV2.exportDaysText(item.from, item.to)}</span>
                         <span className={styles.exTypes}>{logsV2.exportTypesText(item.types)}</span>
                         <span className={styles.exStatus}>
-                          {running ? <Running item={item} now={now} /> : (
+                          {running ? <Running item={item} /> : (
                             <span className={cx(styles.exState, styles['exState_' + status.tone])}>
                               <span>{status.text}</span>
                             </span>
