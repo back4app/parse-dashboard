@@ -1,0 +1,1796 @@
+@import 'stylesheets/back4app.scss';
+@import 'stylesheets/globals.scss';
+
+// Same language as the Overview: cards with a thin border, tiles a step lighter,
+// compact controls in the regal blue of the dashboard.
+$card-border: #253348;
+$tile: #1D293E;
+$muted: rgba($light-grey, 0.75);
+$faint: rgba($light-grey, 0.5);
+$control-bg: #1B3454;
+$control-border: $regal-blue;
+$control-hover: #4A6B8A;
+$row-line: rgba(249, 249, 249, 0.06);
+$requests-colour: $old-blue;
+$errors-colour: $error-red;
+$ok-colour: #2AC769;
+$client-error-colour: #F2A93B;
+$server-error-colour: #FF4444;
+
+.content {
+  @include InterFont;
+  margin-top: $toolbar-height;
+  padding: 24px 32px 48px;
+  background: $dark;
+  min-height: $content-max-height;
+  color: $white;
+  font-size: 14px;
+}
+
+.dim {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+/* Toolbar buttons, as in the Database browser */
+
+.toolbarButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  height: 28px;
+  width: 30px;
+  margin: 0 4px;
+  padding: 4px;
+  border-radius: 5px;
+  border: 1px solid rgba(249, 249, 249, 0.06);
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+  }
+
+  svg {
+    vertical-align: middle;
+    fill: white;
+  }
+}
+
+// Next to the refresh button: how fresh the list is, or how many logs are waiting.
+.toolbarNote,
+.toolbarFresh {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  margin: 0 8px 0 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.toolbarNote {
+  color: $muted;
+}
+
+.toolbarFresh {
+  padding: 0 10px;
+  color: $cta-green;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid rgba($cta-green, 0.6);
+  border-radius: 5px;
+
+  &:hover {
+    color: $cta-green;
+    text-decoration: none;
+    background: rgba($cta-green, 0.1);
+  }
+}
+
+// First line of the list when logs arrived after it was loaded.
+.freshBar {
+  @include buttonReset;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  color: $white;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba($cta-green, 0.1);
+  border-bottom: 1px solid rgba($cta-green, 0.35);
+
+  svg {
+    fill: $cta-green;
+  }
+
+  &:hover {
+    background: rgba($cta-green, 0.18);
+  }
+}
+
+.freshAction {
+  color: $cta-green;
+}
+
+.toolbarButtonDisabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Rows above the numbers: type and period; then search, filters and the count */
+
+@mixin control {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  color: $white;
+  font-size: 13px;
+  white-space: nowrap;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+  cursor: pointer;
+
+  svg {
+    flex: 0 0 auto;
+    fill: $muted;
+  }
+
+  &:hover {
+    border-color: $control-hover;
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-color: $light-blue;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.2);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+
+    &:hover {
+      border-color: $control-border;
+    }
+  }
+}
+
+.headRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+// One row: the search keeps a useful width, the chips follow it and the count goes to the right.
+.filterRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 16px;
+}
+
+.resultCount {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  padding-left: 8px;
+  color: $muted;
+  font-size: 13px;
+  @include ellipsis;
+}
+
+.segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 2px;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+}
+
+.segment {
+  @include buttonReset;
+  height: 30px;
+  padding: 0 12px;
+  color: $muted;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    color: $white;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.35);
+  }
+}
+
+// What the type is, shown under it a moment after the pointer rests there (or on keyboard focus).
+.segment {
+  position: relative;
+}
+
+.segmentHint {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: 280px;
+  padding: 8px 10px;
+  color: $white;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 17px;
+  text-align: left;
+  white-space: normal;
+  background: $dark-blue;
+  border: 1px solid $regal-blue;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, visibility 0s linear 0.12s;
+}
+
+.segment:hover .segmentHint,
+.segment:focus-visible .segmentHint {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.12s ease 0.35s, visibility 0s linear 0.35s;
+}
+
+.segmentActive,
+.segmentActive:hover {
+  color: $white;
+  background: $regal-blue;
+}
+
+.menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.menuOpen {
+  border-color: $light-blue;
+
+  .menuChevron {
+    transform: rotate(180deg);
+  }
+}
+
+.menuChevron {
+  transition: transform 0.15s;
+}
+
+.menuValue {
+  font-weight: 500;
+}
+
+.chevronLeft {
+  transform: rotate(90deg);
+}
+
+.chevronRight {
+  transform: rotate(-90deg);
+}
+
+/* Period: arrows on both sides of the menu */
+
+.period {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.periodTrigger {
+  @include control;
+  border-radius: 0;
+}
+
+.periodStep {
+  @include control;
+  justify-content: center;
+  width: 34px;
+  padding: 0;
+
+  svg {
+    fill: $light-blue;
+  }
+}
+
+.periodStepFirst {
+  border-right: none;
+  border-radius: 6px 0 0 6px;
+}
+
+.periodStepLast {
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+}
+
+.periodStepLocked svg {
+  fill: $cta-green;
+}
+
+/* Menus */
+
+.menuList {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: $dark;
+  border: 1px solid $regal-blue;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.menuRight {
+  right: 0;
+  left: auto;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 8px;
+  color: $white;
+  font-size: 13px;
+  white-space: nowrap;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.menuItemActive {
+  background: $mid-blue;
+}
+
+.menuItemSelected {
+  font-weight: 600;
+}
+
+.menuItemLocked {
+  color: $faint;
+}
+
+.menuItemDivider {
+  position: relative;
+  margin-top: 9px;
+
+  &::before {
+    position: absolute;
+    top: -5px;
+    right: 4px;
+    left: 4px;
+    border-top: 1px solid rgba($light-blue, 0.12);
+    content: '';
+  }
+}
+
+.menuCheck {
+  display: inline-flex;
+  flex: 0 0 12px;
+
+  svg {
+    fill: $light-blue;
+  }
+}
+
+.menuText {
+  flex: 1 1 auto;
+}
+
+.menuLock {
+  display: inline-flex;
+  margin-left: 12px;
+
+  svg {
+    fill: $cta-green;
+  }
+}
+
+.menuMore {
+  display: inline-flex;
+  margin-left: 12px;
+
+  svg {
+    fill: $muted;
+  }
+}
+
+.menuHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  padding: 4px 8px 8px 4px;
+  color: $muted;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid rgba($light-blue, 0.08);
+}
+
+.menuBack {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  svg {
+    fill: $light-blue;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.menuIcon {
+  flex: 0 0 auto;
+}
+
+/* Filters as chips */
+
+.addFilter {
+  @include control;
+  padding: 0 12px;
+  color: $light-blue;
+  border-style: dashed;
+
+  svg {
+    fill: $light-blue;
+  }
+}
+
+.chip {
+  display: inline-flex;
+  align-items: stretch;
+  height: 36px;
+  background: rgba($old-blue, 0.14);
+  border: 1px solid rgba($old-blue, 0.55);
+  border-radius: 6px;
+}
+
+.chipMain {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 11px;
+  color: $white;
+  font-size: 13px;
+  white-space: nowrap;
+  border-radius: 6px 0 0 6px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.35);
+  }
+}
+
+.chipName {
+  color: rgba($light-blue, 0.8);
+}
+
+.chipValue {
+  font-weight: 600;
+}
+
+.chipRemove {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  border-radius: 0 6px 6px 0;
+  cursor: pointer;
+
+  svg {
+    fill: $light-blue;
+  }
+
+  &:hover {
+    background: rgba($old-blue, 0.25);
+  }
+}
+
+// A filter that does not apply to this type of log.
+.chipOff {
+  background: transparent;
+  border-style: dashed;
+  opacity: 0.5;
+
+  .chipMain {
+    cursor: not-allowed;
+  }
+
+  .chipValue {
+    text-decoration: line-through;
+  }
+}
+
+/* Calendar of the custom range */
+
+.calendar {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 292px;
+  padding: 12px;
+  background: $dark;
+  border: 1px solid $regal-blue;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.calHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.calMonth {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.calNav {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+
+  svg {
+    fill: $light-blue;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.3;
+    background: none;
+  }
+}
+
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+}
+
+.calWeekday {
+  padding: 4px 0;
+  color: $faint;
+  font-size: 11px;
+  text-align: center;
+}
+
+.calDay {
+  @include buttonReset;
+  height: 30px;
+  color: $white;
+  font-size: 12.5px;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba($light-blue, 0.1);
+  }
+
+  &:disabled {
+    color: rgba($light-grey, 0.25);
+    cursor: default;
+    background: none;
+  }
+}
+
+.calDayOutside {
+  color: $faint;
+}
+
+.calDayToday {
+  box-shadow: inset 0 0 0 1px rgba($light-blue, 0.35);
+}
+
+.calDayIn {
+  background: rgba($old-blue, 0.16);
+  border-radius: 0;
+}
+
+.calDayEdge,
+.calDayEdge:hover {
+  color: $white;
+  font-weight: 600;
+  background: $old-blue;
+}
+
+.calFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.calField {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.calFieldName {
+  grid-column: 1 / -1;
+  color: $muted;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.calFieldDay {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.calTime {
+  width: 62px;
+  height: 30px;
+  padding: 0 8px;
+  color: $white;
+  font-size: 13px;
+  text-align: center;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+  outline: none;
+
+  &:focus {
+    border-color: $light-blue;
+  }
+}
+
+.calTimeBad,
+.calTimeBad:focus {
+  border-color: $error-red;
+}
+
+.calActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba($light-blue, 0.08);
+}
+
+.calHint {
+  flex: 1 1 auto;
+  color: $faint;
+  font-size: 11px;
+}
+
+// The buttons of the empty states of the dashboard.
+.buttonPrimary,
+.buttonSecondary {
+  @include buttonReset;
+  height: 30px;
+  padding: 0 14px;
+  color: $white;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.buttonPrimary {
+  background: $cta-green;
+
+  &:hover {
+    background: #13A39A;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+    background: $cta-green;
+  }
+}
+
+.buttonSecondary {
+  border: 1px solid $light-grey;
+
+  &:hover {
+    background: rgba($white, 0.1);
+  }
+}
+
+.search {
+  position: relative;
+  display: flex;
+  flex: 0 1 360px;
+  align-items: center;
+  min-width: 180px;
+  margin: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 11px;
+  display: inline-flex;
+  pointer-events: none;
+
+  svg {
+    fill: $muted;
+  }
+}
+
+.searchInput {
+  width: 100%;
+  height: 36px;
+  padding: 0 32px 0 32px;
+  color: $white;
+  font-size: 13px;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+  outline: none;
+  -webkit-appearance: none;
+
+  &::placeholder {
+    color: $faint;
+  }
+
+  &:hover {
+    border-color: $control-hover;
+  }
+
+  &:focus {
+    border-color: $light-blue;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.2);
+  }
+
+  &::-webkit-search-cancel-button {
+    display: none;
+  }
+}
+
+.searchClear {
+  @include buttonReset;
+  position: absolute;
+  right: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  svg {
+    fill: $muted;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* Plan banner, notices and hints */
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 9px 12px 9px 10px;
+  color: rgba($white, 0.9);
+  font-size: 13px;
+  background: rgba($old-blue, 0.07);
+  border: 1px solid rgba($old-blue, 0.3);
+  border-radius: 8px;
+}
+
+.bannerBottom {
+  margin: 16px 0 0;
+}
+
+.bannerIcon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  background: rgba($old-blue, 0.16);
+  border-radius: 50%;
+
+  svg {
+    fill: $light-blue;
+  }
+}
+
+.bannerText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bannerCta {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  text-decoration: none;
+  color: $cta-green;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid rgba($cta-green, 0.6);
+  border-radius: 6px;
+
+  &:hover {
+    color: $cta-green;
+    text-decoration: none;
+    background: rgba($cta-green, 0.1);
+  }
+}
+
+.notice,
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+
+  svg {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    fill: $light-blue;
+  }
+}
+
+.notice {
+  padding: 10px 14px;
+  color: rgba($white, 0.9);
+  background: rgba($light-blue, 0.04);
+  border: 1px solid rgba($regal-blue, 0.8);
+  border-radius: 8px;
+}
+
+.noticeWarn {
+  background: rgba($error-red, 0.08);
+  border-color: rgba($error-red, 0.45);
+
+  svg {
+    fill: $error-red;
+  }
+}
+
+.hint {
+  color: $muted;
+
+  svg {
+    fill: $muted;
+  }
+}
+
+/* Requests card: numbers and chart */
+
+.card {
+  margin-bottom: 16px;
+  padding: 20px 24px;
+  border: 1px solid $card-border;
+  border-radius: 8px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.cardTitle {
+  @include SoraFont;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cardMeta {
+  color: $muted;
+  font-size: 12px;
+}
+
+.cardNote {
+  margin-top: 12px;
+  color: $muted;
+  font-size: 12px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stat {
+  min-width: 0;
+  padding: 12px 16px;
+  background: $tile;
+  border-radius: 8px;
+}
+
+.statLabel {
+  color: $muted;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.statValue {
+  @include SoraFont;
+  margin: 6px 0 2px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  @include ellipsis;
+}
+
+.statRoute {
+  @include MonospaceFont;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.statDetail {
+  color: $muted;
+  font-size: 12px;
+  @include ellipsis;
+}
+
+.toneError {
+  color: $errors-colour;
+}
+
+.chart {
+  margin-top: 20px;
+}
+
+.chartHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: $muted;
+  font-size: 12px;
+}
+
+.chartTitle {
+  color: $white;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chartStep {
+  color: $faint;
+}
+
+.chartFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding-left: 44px;
+  color: $muted;
+  font-size: 12px;
+}
+
+.chartHint {
+  color: $faint;
+  @include ellipsis;
+}
+
+.legend {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 16px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendRequests,
+.legendErrors {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.legendRequests {
+  background: $requests-colour;
+}
+
+.legendErrors {
+  background: $errors-colour;
+}
+
+.chartBody {
+  position: relative;
+  user-select: none;
+}
+
+.chartZoomable .hitArea {
+  cursor: crosshair;
+}
+
+.chartSvg {
+  display: block;
+  overflow: visible;
+}
+
+.gridLine {
+  stroke: rgba($light-blue, 0.08);
+  stroke-width: 1;
+}
+
+.baseLine,
+.tickLine {
+  stroke: rgba($light-blue, 0.2);
+  stroke-width: 1;
+}
+
+.axisText {
+  fill: $faint;
+  font-size: 11px;
+}
+
+.barOk {
+  fill: $requests-colour;
+}
+
+.barError {
+  fill: $errors-colour;
+}
+
+.barDim {
+  opacity: 0.45;
+}
+
+// The bar under the pointer.
+.hoverLine {
+  stroke: rgba($light-blue, 0.55);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+// The bars being dragged across.
+.brush {
+  fill: rgba($old-blue, 0.12);
+  stroke: rgba($old-blue, 0.5);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.hitArea {
+  fill: transparent;
+}
+
+.chartEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 120px;
+  color: $muted;
+  font-size: 13px;
+  border: 1px dashed $card-border;
+  border-radius: 6px;
+}
+
+.chartEmptyTitle {
+  color: $white;
+  font-weight: 600;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0;
+  z-index: 5;
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: $dark-blue;
+  border: 1px solid $regal-blue;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.tooltipTitle {
+  margin-bottom: 4px;
+  color: $muted;
+}
+
+.tooltipRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 18px;
+}
+
+.tooltipMuted {
+  color: $muted;
+}
+
+/* List */
+
+.listCard {
+  border: 1px solid $card-border;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.listHead,
+.rowLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+}
+
+// Newest first.
+.sortMark {
+  margin-left: 4px;
+  color: $faint;
+}
+
+// Like the header bar of the Database browser.
+.listHead {
+  height: 38px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(193, 226, 255, 0.06);
+  box-shadow: 0 1px 0 0 rgba(193, 226, 255, 0.16);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  border-bottom: 1px solid $row-line;
+}
+
+.rowLine {
+  min-height: 36px;
+  @include MonospaceFont;
+  font-size: 12.5px;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba($light-blue, 0.04);
+  }
+
+  &:focus-visible {
+    outline: none;
+    background: rgba($light-blue, 0.08);
+  }
+}
+
+.rowOpen > .rowLine {
+  background: rgba($light-blue, 0.07);
+}
+
+.colTime {
+  flex: 0 0 168px;
+  white-space: nowrap;
+}
+
+.rowLine .colTime {
+  color: $muted;
+}
+
+.colType {
+  flex: 0 0 64px;
+}
+
+.colStatus {
+  flex: 0 0 48px;
+}
+
+.colMethod {
+  flex: 0 0 64px;
+}
+
+.rowLine .colMethod {
+  color: $muted;
+}
+
+.colText {
+  flex: 1 1 auto;
+  min-width: 0;
+  @include ellipsis;
+}
+
+.colDuration {
+  flex: 0 0 72px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rowLine .colDuration {
+  color: $muted;
+}
+
+.pill {
+  display: inline-block;
+  min-width: 52px;
+  padding: 2px 6px;
+  font-family: 'Inter', sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 14px;
+  text-align: center;
+  text-transform: uppercase;
+  border-radius: 4px;
+}
+
+.pill_access {
+  color: #6CC8FF;
+  background: rgba($old-blue, 0.14);
+}
+
+.pill_info {
+  color: $light-grey;
+  background: rgba($light-grey, 0.12);
+}
+
+.pill_error {
+  color: #FF7A5C;
+  background: rgba($error-red, 0.16);
+}
+
+.pill_system {
+  color: #B9A6FF;
+  background: rgba(155, 128, 255, 0.16);
+}
+
+.tone_ok {
+  color: $ok-colour;
+}
+
+.tone_warning {
+  color: $client-error-colour;
+}
+
+.tone_error {
+  color: $server-error-colour;
+}
+
+.textError {
+  color: #FF7A5C;
+}
+
+.detail {
+  padding: 12px 16px 16px;
+  background: rgba(0, 0, 0, 0.18);
+  border-top: 1px solid $row-line;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 6px 16px;
+  font-size: 13px;
+}
+
+.detailName {
+  color: $muted;
+}
+
+.detailValue {
+  @include MonospaceFont;
+  font-size: 12.5px;
+  word-break: break-all;
+  user-select: text;
+}
+
+.message {
+  max-height: 360px;
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  overflow: auto;
+  @include MonospaceFont;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: $white;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #090909;
+  border: 1px solid $card-border;
+  border-radius: 6px;
+  user-select: text;
+}
+
+.detailNote {
+  margin-top: 6px;
+  color: $muted;
+  font-size: 12px;
+}
+
+.listFoot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 12px 16px;
+  color: $muted;
+  font-size: 13px;
+  text-align: center;
+}
+
+.linkButton {
+  color: $light-blue;
+  cursor: pointer;
+
+  &:hover {
+    color: $light-blue;
+    text-decoration: underline;
+  }
+}
+
+.sentinel {
+  height: 1px;
+}
+
+.empty {
+  padding: 24px 0;
+}
+
+.spinner {
+  display: inline-flex;
+  animation: logs-spin 1s linear infinite;
+}
+
+@keyframes logs-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A page the plan does not have (History and Exports on the free plan) */
+
+.locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 560px;
+  margin: 64px auto 0;
+  padding: 32px 32px 28px;
+  text-align: center;
+  border: 1px solid $card-border;
+  border-radius: 8px;
+}
+
+.lockedIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 16px;
+  background: rgba($old-blue, 0.16);
+  border-radius: 50%;
+
+  svg {
+    fill: $light-blue;
+  }
+}
+
+.lockedTitle {
+  @include SoraFont;
+  margin-bottom: 10px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.lockedText {
+  margin-bottom: 6px;
+  color: $muted;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.lockedActions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.lockedLink {
+  color: $light-blue;
+  font-size: 13px;
+
+  &:hover {
+    color: $light-blue;
+    text-decoration: underline;
+  }
+}
+
+// Under the empty state of Live: where the previous log pages are.
+.emptyNote {
+  margin: 14px 0 16px;
+  color: $muted;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* Exports: the form of a new export and the list of the ones that exist */
+
+.exportForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.formRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+}
+
+.formLabel {
+  flex: 0 0 96px;
+  color: $muted;
+  font-size: 13px;
+}
+
+.formControls {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.formTo,
+.formNote {
+  color: $muted;
+  font-size: 12.5px;
+}
+
+.formMessage {
+  margin-top: 16px;
+
+  .notice {
+    margin-bottom: 0;
+  }
+}
+
+.dateInput {
+  @include InterFont;
+  height: 36px;
+  padding: 0 10px;
+  color: $white;
+  font-size: 13px;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+  outline: none;
+  color-scheme: dark;
+
+  &:hover {
+    border-color: $control-hover;
+  }
+
+  &:focus {
+    border-color: $light-blue;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.2);
+  }
+}
+
+.presets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 6px;
+}
+
+.preset {
+  @include buttonReset;
+  height: 28px;
+  padding: 0 11px;
+  color: $muted;
+  font-size: 12.5px;
+  white-space: nowrap;
+  border: 1px solid $control-border;
+  border-radius: 14px;
+  cursor: pointer;
+
+  &:hover {
+    color: $white;
+    border-color: $control-hover;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.35);
+  }
+}
+
+.presetActive,
+.presetActive:hover {
+  color: $white;
+  background: $regal-blue;
+  border-color: $regal-blue;
+}
+
+// The types of a new export: any number of them.
+.typeToggles {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.typeToggle {
+  @include buttonReset;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  color: $muted;
+  font-size: 13px;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+  cursor: pointer;
+
+  svg {
+    flex: 0 0 auto;
+  }
+
+  &:hover {
+    border-color: $control-hover;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba($light-blue, 0.35);
+  }
+}
+
+.typeToggleOn {
+  color: $white;
+}
+
+.exportLine {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+}
+
+.exportRow {
+  min-height: 54px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 13px;
+}
+
+.exWhen {
+  flex: 0 0 124px;
+  white-space: nowrap;
+}
+
+.exportRow .exWhen {
+  color: $muted;
+}
+
+.exDays {
+  flex: 0 0 132px;
+  white-space: nowrap;
+}
+
+.exTypes {
+  flex: 0 0 140px;
+  min-width: 0;
+  @include ellipsis;
+}
+
+.exStatus {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+}
+
+.exActions {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 168px;
+
+  .buttonSecondary {
+    white-space: nowrap;
+  }
+
+  .buttonSecondary:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+}
+
+.exState {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.exState_ok {
+  color: $ok-colour;
+}
+
+.exState_error {
+  color: #FF7A5C;
+}
+
+.exState_none {
+  color: $muted;
+}
+
+.exDetail {
+  color: $muted;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.progress {
+  display: inline-block;
+  flex: 0 0 120px;
+  height: 6px;
+  overflow: hidden;
+  background: rgba($light-grey, 0.15);
+  border-radius: 3px;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  background: $old-blue;
+  border-radius: 3px;
+  transition: width 0.4s;
+}
+
+.buttonDanger {
+  color: #FF7A5C;
+  border-color: rgba($error-red, 0.7);
+
+  &:hover {
+    background: rgba($error-red, 0.12);
+  }
+}
+
+.exportFiles {
+  max-height: 420px;
+  padding: 12px 16px 14px;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.18);
+  border-top: 1px solid $row-line;
+}
+
+.exportDay {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 0;
+}
+
+.exportDayName {
+  flex: 0 0 108px;
+  color: $muted;
+  font-size: 13px;
+}
+
+.exportDayFiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fileLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  color: $white;
+  font-size: 12.5px;
+  text-decoration: none;
+  background: $control-bg;
+  border: 1px solid $control-border;
+  border-radius: 6px;
+
+  svg {
+    fill: $light-blue;
+  }
+
+  &:hover {
+    color: $white;
+    text-decoration: none;
+    border-color: $control-hover;
+  }
+}
+
+.fileSize {
+  color: $muted;
+}
+
+@media (max-width: 1100px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
