@@ -174,9 +174,9 @@ const PeriodControl = ({ filters, now, retentionDays, canUpgrade, onChange, onLo
           options={options}
           value={value}
           onChoose={choose}
-          onLocked={() => {
+          onLocked={option => {
             setOpen(null);
-            onLocked();
+            onLocked(option && option.plan);
           }}
         />
       ) : null}

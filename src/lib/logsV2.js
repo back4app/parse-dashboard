@@ -65,7 +65,12 @@ export const REQUEST_FILTERS = [
 // The periods the plan reaches; the others are shown locked.
 export function periodOptions(retentionDays) {
   const days = Number(retentionDays) > 0 ? Number(retentionDays) : 1;
-  return PERIODS.map(p => ({ id: p.id, label: p.label, locked: p.days > days }));
+  return PERIODS.map(p => (p.days > days ? { id: p.id, label: p.label, locked: true, plan: planForDays(p.days) } : { id: p.id, label: p.label, locked: false }));
+}
+
+// The plan that shows this many days of logs (pricing page): the one a locked period offers.
+export function planForDays(days) {
+  return days <= 7 ? 'MVP' : days <= 14 ? 'Pay As You Go' : 'Dedicated';
 }
 
 export function isPeriodAllowed(period, retentionDays) {
@@ -309,9 +314,9 @@ export function listCount(loaded, done, filters, summaryData) {
   const exact = listIsRequests(filters) && !!s && !summaryData.partial && !ignored.length && !(filters.q || '').trim();
   if (exact) {
     const total = Math.max(s.total, loaded);
-    return done || loaded >= total ? plural(loaded, 'request') : 'Showing ' + formatNumber(loaded) + ' of ' + plural(total, 'request');
+    return done || loaded >= total ? plural(loaded, 'access log') : 'Showing ' + formatNumber(loaded) + ' of ' + plural(total, 'access log');
   }
-  const word = listIsRequests(filters) ? 'request' : 'log';
+  const word = listIsRequests(filters) ? 'access log' : 'log';
   return done ? plural(loaded, word) : plural(loaded, word) + ' loaded';
 }
 
@@ -624,6 +629,13 @@ export function cutText(config) {
     return null;
   }
   return 'That is as far back as your plan goes. ' + config.upgrade.name + ' shows ' + config.upgrade.days + ' days.';
+}
+
+// Under the list, when the search looked at all the logs one search may (the API says how many).
+export function scanLimitText(limit, found) {
+  const n = limit && limit.rows > 0 ? formatNumber(limit.rows) + ' ' : '';
+  return 'This search looked at the newest ' + n + 'logs of the period' +
+    (found ? '.' : ' and found nothing.') + ' Choose a shorter period or add a filter to search older logs.';
 }
 
 export function errorMessage(err) {

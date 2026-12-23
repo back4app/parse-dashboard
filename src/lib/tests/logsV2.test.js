@@ -155,16 +155,16 @@ describe('listCount', () => {
   const access = { type: 'access', q: '' };
 
   it('says "X of Y" only when Y is exact', () => {
-    expect(logsV2.listCount(100, false, access, sum(287))).toBe('Showing 100 of 287 requests');
-    expect(logsV2.listCount(287, true, access, sum(287))).toBe('287 requests');
-    expect(logsV2.listCount(12000, false, { type: 'all', status: '5xx' }, sum(45210))).toBe('Showing 12,000 of 45,210 requests');
+    expect(logsV2.listCount(100, false, access, sum(287))).toBe('Showing 100 of 287 access logs');
+    expect(logsV2.listCount(287, true, access, sum(287))).toBe('287 access logs');
+    expect(logsV2.listCount(12000, false, { type: 'all', status: '5xx' }, sum(45210))).toBe('Showing 12,000 of 45,210 access logs');
   });
 
   it('counts what is on the screen when the total is not exact', () => {
-    expect(logsV2.listCount(100, false, { type: 'access', q: 'login' }, sum(287))).toBe('100 requests loaded');
-    expect(logsV2.listCount(100, false, access, sum(287, { partial: true }))).toBe('100 requests loaded');
-    expect(logsV2.listCount(100, false, access, sum(287, { filters: { applied: [], ignored: ['path'] } }))).toBe('100 requests loaded');
-    expect(logsV2.listCount(100, false, access, null)).toBe('100 requests loaded');
+    expect(logsV2.listCount(100, false, { type: 'access', q: 'login' }, sum(287))).toBe('100 access logs loaded');
+    expect(logsV2.listCount(100, false, access, sum(287, { partial: true }))).toBe('100 access logs loaded');
+    expect(logsV2.listCount(100, false, access, sum(287, { filters: { applied: [], ignored: ['path'] } }))).toBe('100 access logs loaded');
+    expect(logsV2.listCount(100, false, access, null)).toBe('100 access logs loaded');
     expect(logsV2.listCount(100, false, { type: 'all' }, sum(287))).toBe('100 logs loaded');
     expect(logsV2.listCount(1, true, { type: 'error' }, sum(287))).toBe('1 log');
   });
@@ -350,5 +350,22 @@ describe('new logs while the screen is open', () => {
   it('finds the big days in the numbers, before the list reaches them', () => {
     expect(logsV2.preparingDays(null)).toEqual([]);
     expect(logsV2.preparingDays({ days: [{ day: '2026-12-21', source: 'recent' }, { day: '2026-12-19', source: 'preparing' }, { day: '2026-12-18', source: 'preparing' }, { day: '2026-12-17', source: 'derived' }] })).toEqual(['2026-12-19', '2026-12-18']);
+  });
+});
+
+describe('locked periods and the search limit', () => {
+  it('a locked period names the plan that shows it', () => {
+    const by = days => logsV2.periodOptions(days).filter(o => o.locked).map(o => o.id + ':' + o.plan);
+    expect(by(1)).toEqual(['3d:MVP', '7d:MVP', '14d:Pay As You Go', '28d:Dedicated']);
+    expect(by(7)).toEqual(['14d:Pay As You Go', '28d:Dedicated']);
+    expect(by(14)).toEqual(['28d:Dedicated']);
+    expect(by(28)).toEqual([]);
+    expect(logsV2.periodOptions(7).filter(o => !o.locked).every(o => o.plan === undefined)).toBe(true);
+  });
+
+  it('says how much a search looked at and what to do next', () => {
+    expect(logsV2.scanLimitText({ rows: 2000000 }, false)).toBe('This search looked at the newest 2,000,000 logs of the period and found nothing. Choose a shorter period or add a filter to search older logs.');
+    expect(logsV2.scanLimitText({ rows: 2000000 }, true)).toContain('logs of the period. Choose a shorter period');
+    expect(logsV2.scanLimitText(null, true)).toContain('the newest logs of the period.');
   });
 });

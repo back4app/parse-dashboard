@@ -86,7 +86,7 @@ export const OptionList = ({ options, value, onChoose, onLocked, label, classNam
           <span className={styles.menuCheck}>{o.id === value ? <Icon name="check" width={11} height={11} /> : null}</span>
           <span className={styles.menuText}>{o.label}</span>
           {o.locked ? (
-            <span className={styles.menuLock} title="Available on a higher plan">
+            <span className={styles.menuLock} title={'Available on ' + (o.plan || 'a higher plan')}>
               <Icon name="b4a-lock-icon" width={12} height={12} />
             </span>
           ) : null}

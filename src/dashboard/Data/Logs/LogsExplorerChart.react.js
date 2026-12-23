@@ -83,17 +83,17 @@ const LogsChart = ({ summary, dim, onRange }) => {
   return (
     <div className={cx(styles.chart, dim && styles.dim)}>
       <div className={styles.chartHead}>
-        <span className={styles.chartTitle}>Requests over time</span>
+        <span className={styles.chartTitle}>Access logs over time</span>
         {!empty ? <span className={styles.chartStep}>{logsV2.formatStep(step)}</span> : null}
       </div>
       <div className={cx(styles.chartBody, zoomable && styles.chartZoomable)} ref={ref} onMouseLeave={() => setHover(null)}>
         {empty ? (
           <div className={styles.chartEmpty}>
-            <span className={styles.chartEmptyTitle}>No requests in this period</span>
+            <span className={styles.chartEmptyTitle}>No access logs in this period</span>
             <span>Try a longer period or fewer filters.</span>
           </div>
         ) : width > 0 ? (
-          <svg className={styles.chartSvg} width={width} height={base + PAD.bottom} role="img" aria-label={'Requests over time, ' + plural(summary.total, 'request')}>
+          <svg className={styles.chartSvg} width={width} height={base + PAD.bottom} role="img" aria-label={'Access logs over time, ' + plural(summary.total, 'access log')}>
             {model.axis.ticks.map(v => {
               const y = Math.round(base - (v / model.axis.max) * PLOT_HEIGHT) + 0.5;
               return (
@@ -155,7 +155,7 @@ const LogsChart = ({ summary, dim, onRange }) => {
         {point ? (
           <div className={styles.tooltip} style={{ left: clamp(left(hover) + slot / 2, 100, Math.max(100, width - 100)) }}>
             <div className={styles.tooltipTitle}>{logsV2.formatRange(point.t, step)}</div>
-            <div className={styles.tooltipRow}><i className={styles.legendRequests} />{plural(point.n, 'request')}</div>
+            <div className={styles.tooltipRow}><i className={styles.legendRequests} />{plural(point.n, 'access log')}</div>
             <div className={styles.tooltipRow}>
               <i className={styles.legendErrors} />
               {plural(point.e, 'error')}
@@ -166,14 +166,14 @@ const LogsChart = ({ summary, dim, onRange }) => {
         {selection ? (
           <div className={styles.tooltip} style={{ left: clamp(left(selection.i) + ((selection.j - selection.i + 1) * slot) / 2, 100, Math.max(100, width - 100)) }}>
             <div className={styles.tooltipTitle}>{logsV2.formatSpan(model.bars[selection.i].t, model.bars[selection.j].t + step)}</div>
-            <div className={styles.tooltipRow}>{plural(selected, 'request')}: release to zoom in</div>
+            <div className={styles.tooltipRow}>{plural(selected, 'access log')}: release to zoom in</div>
           </div>
         ) : null}
       </div>
       {!empty ? (
         <div className={styles.chartFoot}>
           <span className={styles.legend}>
-            <span className={styles.legendItem}><i className={styles.legendRequests} />Requests</span>
+            <span className={styles.legendItem}><i className={styles.legendRequests} />Access logs</span>
             <span className={styles.legendItem}><i className={styles.legendErrors} />Errors</span>
           </span>
           {zoomable ? <span className={styles.chartHint}>Drag across the bars, or click one, to zoom in</span> : null}

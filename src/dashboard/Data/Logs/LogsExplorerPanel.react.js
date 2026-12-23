@@ -30,7 +30,7 @@ const TYPE_LABELS = { access: 'Access', info: 'Info', error: 'Error', system: 'S
 const TEXT_HEADS = { access: 'Route', info: 'Message', error: 'Message', system: 'Message' };
 // Short enough for the search box on a 1280 px screen.
 const SEARCH_HINTS = { access: 'Search route or IP', info: 'Search message', error: 'Search message', system: 'Search message' };
-const REQUEST_FILTERS_TITLE = 'Status, method and duration apply to requests: use All or Access.';
+const REQUEST_FILTERS_TITLE = 'Status, method and duration apply to access logs: use All or Access.';
 
 const cx = (...names) => names.filter(Boolean).join(' ');
 
@@ -58,28 +58,28 @@ const Overview = ({ state, search, onRange }) => {
   return (
     <section className={cx(styles.card, state.loading && styles.dim)}>
       <div className={styles.cardHead}>
-        <span className={styles.cardTitle}>Requests</span>
+        <span className={styles.cardTitle}>Access logs</span>
         <span className={styles.cardMeta}>{data && data.window ? logsV2.formatPeriod(data.window.from, data.window.to) : ''}</span>
       </div>
       <div className={styles.stats}>
-        <Stat label="Requests" value={s ? logsV2.formatNumber(s.total) : '-'} detail={filtered ? 'Matching the filters' : 'In this period'} />
+        <Stat label="Access logs" value={s ? logsV2.formatNumber(s.total) : '-'} detail={filtered ? 'Matching the filters' : 'In this period'} />
         <Stat
           label="Errors"
           value={s ? logsV2.formatNumber(s.errors) : '-'}
           tone={s && s.errors > 0 ? 'toneError' : null}
-          detail={s && s.total > 0 ? logsV2.formatPercent(s.errorRate) + ' of requests' + (s.errors5xx > 0 ? ', ' + logsV2.formatNumber(s.errors5xx) + ' are 5xx' : '') : 'No requests'}
+          detail={s && s.total > 0 ? logsV2.formatPercent(s.errorRate) + ' of access logs' + (s.errors5xx > 0 ? ', ' + logsV2.formatNumber(s.errors5xx) + ' are 5xx' : '') : 'No access logs'}
         />
         <Stat label="Duration (p95)" value={s && s.total > 0 ? logsV2.formatDuration(s.p95) : '-'} detail="95% took this or less" />
         <Stat
           label="Slowest route"
           route
           value={slow ? String(slow.path) : '-'}
-          detail={slow ? 'Avg ' + logsV2.formatDuration(slow.avg) + ', max ' + logsV2.formatDuration(slow.max) + ', ' + logsV2.formatNumber(slow.count) + (slow.count === 1 ? ' request' : ' requests') : 'Not enough requests'}
+          detail={slow ? 'Avg ' + logsV2.formatDuration(slow.avg) + ', max ' + logsV2.formatDuration(slow.max) + ', ' + logsV2.formatNumber(slow.count) + (slow.count === 1 ? ' access log' : ' access logs') : 'Not enough access logs'}
         />
       </div>
       <LogsChart summary={s} onRange={onRange} />
       {state.error ? <div className={styles.cardNote}>The numbers are temporarily unavailable.</div> : null}
-      {data && data.partial ? <div className={styles.cardNote}>The most recent days count only their latest requests: the numbers may be lower than the real ones.</div> : null}
+      {data && data.partial ? <div className={styles.cardNote}>The most recent days count only their latest access logs: the numbers may be lower than the real ones.</div> : null}
       {hours ? <div className={styles.cardNote}>{'Duration and slowest route are kept by the hour, so they cover ' + logsV2.formatPeriod(hours.from, hours.to) + '.'}</div> : null}
       {q ? <div className={styles.cardNote}>The text search applies to the list below, not to these numbers.</div> : null}
     </section>
@@ -194,7 +194,7 @@ const UpdatedAgo = ({ at }) => {
 
 const NO_FRESH = { count: 0, more: false };
 
-const EMPTY_LIST = { loading: true, rows: [], cursor: null, done: false, gaps: [], window: null, error: null, more: false, emptyLoads: 0, capped: false };
+const EMPTY_LIST = { loading: true, rows: [], cursor: null, done: false, gaps: [], window: null, error: null, more: false, emptyLoads: 0, capped: false, busy: false, limit: null };
 
 const LogsExplorerPanel = ({ app: currentApp, config }) => {
   // Same app, new object (the context replaces it while the dashboard loads): nothing to load again.
@@ -218,6 +218,11 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
   const polls = useRef(0);
   const prepared = useRef({});
   const openUpgrade = useRef(null);
+  // A locked period offers the plan that shows it, which is not always the next plan up.
+  const openPlan = useRef({});
+  const otherPlans = config.upgrade
+    ? logsV2.periodOptions(config.retentionDays).map(o => o.plan).filter((name, i, all) => name && name !== config.upgrade.name && all.indexOf(name) === i)
+    : [];
   const observer = useRef(null);
   const sentinelEl = useRef(null);
   const latest = useRef({ list, search });
@@ -277,8 +282,11 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
         cursor: page.cursor || null,
         done: !!page.done,
         window: page.window || acc.window || null,
+        busy: !!page.busy,
+        limit: page.limit || null,
       };
-      if (!page.done && page.cursor && !(page.rows || []).length && tries < AUTO_CONTINUE) {
+      // A busy server is not asked again right away: the list says so and offers to try again.
+      if (!page.done && page.cursor && !page.busy && !(page.rows || []).length && tries < AUTO_CONTINUE) {
         return loadPages(id, params, page.cursor, merged, tries + 1);
       }
       return merged;
@@ -322,7 +330,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
           return;
         }
         const rows = page.rows.slice(0, logsV2.MAX_LIST_ROWS);
-        setList({ loading: false, rows, cursor: page.cursor, done: page.done, gaps: page.gaps, window: page.window, error: null, more: false, emptyLoads: 0, capped: page.rows.length >= logsV2.MAX_LIST_ROWS && !page.done });
+        setList({ loading: false, rows, cursor: page.cursor, done: page.done, gaps: page.gaps, window: page.window, error: null, more: false, emptyLoads: 0, capped: page.rows.length >= logsV2.MAX_LIST_ROWS && !page.done, busy: page.busy, limit: page.limit });
         if (!quiet) {
           setAsOf(Date.now());
         }
@@ -459,6 +467,8 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
             gaps: prev.gaps.concat(page.gaps),
             more: false,
             capped,
+            busy: page.busy,
+            limit: page.limit,
             emptyLoads: page.rows.length ? 0 : prev.emptyLoads + 1,
           });
         });
@@ -482,7 +492,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
     }
   }, []);
 
-  const canScrollLoad = !list.loading && !list.more && !list.done && !!list.cursor && !list.error && !list.capped && list.emptyLoads < EMPTY_LOADS_BEFORE_ASKING;
+  const canScrollLoad = !list.loading && !list.more && !list.done && !!list.cursor && !list.error && !list.capped && !list.busy && !list.limit && list.emptyLoads < EMPTY_LOADS_BEFORE_ASKING;
   useEffect(() => {
     if (!inView || !canScrollLoad) {
       return;
@@ -567,11 +577,25 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
             retentionDays={config.retentionDays}
             canUpgrade={!!config.upgrade}
             onChange={setWindow}
-            onLocked={() => (openUpgrade.current ? openUpgrade.current() : null)}
+            onLocked={plan => {
+              const open = (plan && openPlan.current[plan]) || openUpgrade.current;
+              return open ? open() : null;
+            }}
           />
         </div>
 
         <UpgradeLine config={config} logView onTrigger={open => { openUpgrade.current = open; }} />
+        {otherPlans.map(name => (
+          <UpgradeGateButton
+            key={name}
+            gate={UpgradeGate.LOGS_RETENTION}
+            plan={name}
+            renderTrigger={open => {
+              openPlan.current[name] = open;
+              return null;
+            }}
+          />
+        ))}
 
         <div className={styles.filterRow}>
           <form
@@ -619,14 +643,14 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
         ) : (
           <div className={styles.hint}>
             <Icon name="b4a-info-circle" width={14} height={14} />
-            <span>Request numbers, the chart and the Status, Method and Duration filters are in All and Access.</span>
+            <span>The numbers, the chart and the Status, Method and Duration filters are about access logs: they are in All and Access.</span>
           </div>
         )}
 
         {accessOnlyInAll ? (
           <div className={styles.notice}>
             <Icon name="b4a-info-circle" width={14} height={14} />
-            <span>Status, method and duration apply to requests, so only Access logs are listed.</span>
+            <span>Status, method and duration apply to access logs, so only those are listed.</span>
           </div>
         ) : null}
         {notices.map(n => (
@@ -676,7 +700,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
               ) : (
                 <B4aEmptyState
                   title="No logs in this period"
-                  description="Requests, console output and errors of your app show up here. New logs can take a few minutes to arrive."
+                  description="Access logs, console output and errors of your app show up here. New logs can take a few minutes to arrive."
                   cta="Refresh"
                   action={refresh}
                   secondaryCta="Learn more"
@@ -703,6 +727,13 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
                   The list stops at {logsV2.formatNumber(logsV2.MAX_LIST_ROWS)} logs. Narrow the period or the filters to see older ones, or{' '}
                   <a href="#" className={styles.linkButton} onClick={download}>export them as CSV</a>.
                 </span>
+              ) : list.limit ? (
+                <span>{logsV2.scanLimitText(list.limit, list.rows.length > 0)}</span>
+              ) : list.busy && !list.loading ? (
+                <span>
+                  Many searches are running right now.{' '}
+                  <a href="#" className={styles.linkButton} onClick={keepSearching}>Try again</a>
+                </span>
               ) : list.done ? (
                 <span>End of the logs for this period.</span>
               ) : !list.loading && !list.error && (ioMissing || list.emptyLoads >= EMPTY_LOADS_BEFORE_ASKING) ? (
@@ -715,7 +746,7 @@ const LogsExplorerPanel = ({ app: currentApp, config }) => {
               )}
             </div>
           ) : null}
-          {!list.done && !list.capped && !list.loading ? <div ref={sentinel} className={styles.sentinel} /> : null}
+          {!list.done && !list.capped && !list.limit && !list.loading ? <div ref={sentinel} className={styles.sentinel} /> : null}
         </section>
 
         {reachedCut ? <UpgradeLine config={config} text={logsV2.cutText(config)} bottom /> : null}
