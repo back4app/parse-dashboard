@@ -210,14 +210,17 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
   const liveView = view === 'live';
   // How far back this page goes: Live the same for everyone, History what the plan shows.
   const days = logsV2.viewDays(config, view);
-  const [filters, setFilters] = useState(() => logsV2.defaultFilters(view));
-  const [text, setText] = useState('');
-  const [search, setSearch] = useState(() => ({ filters: logsV2.defaultFilters(view), now: Date.now(), n: 0, reason: 'start' }));
-  // The numbers and the chart are of History: Live never asks for them.
-  const [summary, setSummary] = useState({ loading: !liveView, data: null, key: null, error: false });
-  const [coverage, setCoverage] = useState(null);
+  // Coming back to the page: what it showed is on the screen at once (same tab, same filters), dimmed
+  // while the list is loaded again behind it.
+  const [kept] = useState(() => logsV2.keptPage(currentApp, view, Date.now()));
+  const [filters, setFilters] = useState(() => (kept ? kept.filters : logsV2.defaultFilters(view)));
+  const [text, setText] = useState(() => (kept ? kept.filters.q || '' : ''));
+  const [search, setSearch] = useState(() => ({ filters: kept ? kept.filters : logsV2.defaultFilters(view), now: Date.now(), n: 0, reason: 'start' }));
+  // The numbers and the chart are of History, and about requests: Live never asks for them.
+  const [summary, setSummary] = useState(() => ({ loading: !liveView && logsV2.requestFiltersApply(kept ? kept.filters.type : 'all'), data: kept ? kept.summary : null, key: null, error: false }));
+  const [coverage, setCoverage] = useState(() => (kept ? kept.coverage : null));
   const [refreshes, setRefreshes] = useState(0);
-  const [list, setList] = useState(EMPTY_LIST);
+  const [list, setList] = useState(() => (kept && kept.rows.length ? Object.assign({}, EMPTY_LIST, { rows: kept.rows, window: kept.window }) : EMPTY_LIST));
   const [openRow, setOpenRow] = useState(null);
   const [exporting, setExporting] = useState({ busy: false, message: null });
   const [inView, setInView] = useState(false);
@@ -239,8 +242,20 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
     : [];
   const observer = useRef(null);
   const sentinelEl = useRef(null);
-  const latest = useRef({ list, search });
-  latest.current = { list, search };
+  const latest = useRef({ list, search, summary, coverage });
+  latest.current = { list, search, summary, coverage };
+  // Live: the list when it is everything the app has for its search text ({ q, rows, window, at }). The
+  // other type tabs are then the same rows, filtered here instead of asked again.
+  const whole = useRef(null);
+  // The search (its number) whose rows were filtered here instead of asked.
+  const [filteredHere, setFilteredHere] = useState(null);
+
+  // Leaving the page: what it shows is kept for when the person comes back.
+  useEffect(() => () => {
+    const cur = latest.current;
+    const settled = !cur.list.loading && !cur.list.error;
+    logsV2.keepPage(app, view, { filters: cur.search.filters, rows: settled ? cur.list.rows : [], window: settled ? cur.list.window : null, summary: cur.summary.data, coverage: cur.coverage });
+  }, [app, view]);
 
   // reason: 'filters', 'text', 'refresh' or 'poll' (a quiet look again while days are prepared).
   const start = useCallback((next, reason) => {
@@ -332,7 +347,21 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
   useEffect(() => {
     const id = ++run.current;
     const quiet = search.reason === 'poll';
+    // Another type tab of a list that is whole and was seen complete not long ago: its rows are already here.
+    const local = liveView && search.reason === 'filters' ? logsV2.rowsOfType(whole.current, search.filters, Date.now()) : null;
+    if (local) {
+      setOpenRow(null);
+      setFresh(NO_FRESH);
+      // The rows are as old as the whole list: the look for new logs of this tab goes out right away.
+      setFilteredHere(search.n);
+      setList(Object.assign({}, EMPTY_LIST, { loading: false, rows: local, done: true, window: whole.current.window }));
+      return;
+    }
     const params = logsV2.viewParams(view, logsV2.buildParams(search.filters, search.now));
+    if (liveView && search.reason === 'refresh') {
+      // The person asked to look again: the server reads the log database instead of what it remembers.
+      params.refresh = 1;
+    }
     if (!quiet) {
       setOpenRow(null);
       setFresh(NO_FRESH);
@@ -345,7 +374,9 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
           return;
         }
         const rows = page.rows.slice(0, logsV2.MAX_LIST_ROWS);
-        setList({ loading: false, rows, cursor: page.cursor, done: page.done, gaps: page.gaps, window: page.window, error: null, more: false, emptyLoads: 0, capped: page.rows.length >= logsV2.MAX_LIST_ROWS && !page.done, busy: page.busy, limit: page.limit });
+        const loaded = { loading: false, rows, cursor: page.cursor, done: page.done, gaps: page.gaps, window: page.window, error: null, more: false, emptyLoads: 0, capped: page.rows.length >= logsV2.MAX_LIST_ROWS && !page.done, busy: page.busy, limit: page.limit };
+        setList(loaded);
+        whole.current = liveView && logsV2.isWholeList(search.filters, loaded) ? { q: (search.filters.q || '').trim(), rows, window: page.window, at: Date.now() } : null;
         if (!quiet) {
           setAsOf(Date.now());
         }
@@ -405,9 +436,22 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
     const params = logsV2.viewParams(view, logsV2.freshParams(search.filters, search.now, logsV2.freshSince(newestShown === null ? [] : [{ t: newestShown }], search.now)));
     let stopped = false;
     let asking = false;
+    let timer = null;
     let lastAsk = Date.now();
+    let delay = logsV2.FRESH_POLL_MS;
+    // The next question goes out when the server says (it asks for longer when the log database is slow).
+    const again = (ms, fn) => {
+      clearTimeout(timer);
+      delay = ms;
+      timer = setTimeout(fn, ms);
+    };
     const ask = () => {
-      if (stopped || asking || document.hidden || Date.now() - active.current > logsV2.FRESH_IDLE_MS) {
+      if (stopped || asking) {
+        return;
+      }
+      // Nobody is looking: nothing is asked, and the clock keeps going for when someone comes back.
+      if (document.hidden || Date.now() - active.current > logsV2.FRESH_IDLE_MS) {
+        again(logsV2.FRESH_POLL_MS, ask);
         return;
       }
       asking = true;
@@ -415,41 +459,58 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
       logsV2.fetchFresh(app, params).then(
         r => {
           asking = false;
-          if (stopped || !r) {
+          if (stopped) {
+            return;
+          }
+          again(logsV2.freshDelay(r), ask);
+          // "busy": the server did not look this time; the screen keeps what it has.
+          if (!r || r.busy) {
             return;
           }
           const count = Number(r.count) || 0;
           setFresh(prev => (prev.count === count && prev.more === !!r.more ? prev : { count, more: !!r.more }));
-          if (!count && !r.partial) {
-            setAsOf(Date.now());
+          if (count) {
+            // There is something the whole list does not have: the next tab is asked, not filtered here.
+            whole.current = null;
+          } else if (!r.partial) {
+            const at = Date.now() - logsV2.freshAge(r);
+            setAsOf(prev => Math.max(prev || 0, at));
+            if (logsV2.isWholeSearch(whole.current, search.filters)) {
+              whole.current.at = Math.max(whole.current.at, at);
+            }
           }
         },
         () => {
           asking = false;
+          if (!stopped) {
+            again(logsV2.FRESH_RETRY_MS, ask);
+          }
         }
       );
     };
     const wake = () => {
       const idle = Date.now() - active.current > logsV2.FRESH_IDLE_MS;
       active.current = Date.now();
-      if (idle || (!document.hidden && Date.now() - lastAsk > logsV2.FRESH_POLL_MS)) {
+      if (idle || (!document.hidden && Date.now() - lastAsk > delay)) {
         ask();
       }
     };
-    const timer = setInterval(ask, logsV2.FRESH_POLL_MS);
+    // A list that was filtered here, not loaded, is as old as the list it came from: ask right away.
+    // (Its rows reach the screen one render after its search, so the search alone does not say it.)
+    again(filteredHere === search.n ? 0 : logsV2.FRESH_POLL_MS, ask);
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('mousemove', wake);
     window.addEventListener('keydown', wake);
     window.addEventListener('scroll', wake, true);
     return () => {
       stopped = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('mousemove', wake);
       window.removeEventListener('keydown', wake);
       window.removeEventListener('scroll', wake, true);
     };
-  }, [listSettled, newestShown, search, app, view, liveView]);
+  }, [listSettled, newestShown, search, filteredHere, app, view, liveView]);
 
   // Days too big to read at once are prepared in the background: ask for them once and look again.
   useEffect(() => {
@@ -566,7 +627,7 @@ const LogsExplorerPanel = ({ app: currentApp, config, view = 'live', links = {} 
   };
 
   const allGaps = list.gaps.concat(summaryDays ? summaryDays.split(',').map(day => ({ day, state: 'preparing' })) : []);
-  const notices = logsV2.gapMessage(allGaps.filter((g, i, all) => all.findIndex(o => o.day === g.day && o.state === g.state) === i).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)));
+  const notices = logsV2.gapMessage(allGaps.filter((g, i, all) => all.findIndex(o => o.day === g.day && o.state === g.state) === i).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)), view);
   const freshText = liveView ? logsV2.freshLabel(fresh.count, fresh.more) : null;
   // The period ends now, so a refresh brings newer logs.
   const endsNow = logsV2.isLive(search.filters, Date.now());

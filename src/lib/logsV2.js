@@ -89,9 +89,87 @@ export function defaultFilters(view) {
   return Object.assign({}, DEFAULT_FILTERS, view === 'history' ? { period: '3d' } : view === 'live' ? { period: '7d' } : null);
 }
 
-// The parameters of a request, with the page it is asked from.
+// The parameters of a request, with the page it is asked from. Live is always "everything it holds,
+// up to now": the server sets its window, so every screen of the app asks the same question.
 export function viewParams(view, params) {
-  return view ? Object.assign({}, params, { view }) : params;
+  if (!view) {
+    return params;
+  }
+  const out = Object.assign({}, params, { view });
+  if (view === 'live') {
+    delete out.from;
+    delete out.to;
+  }
+  return out;
+}
+
+/* Live: the other type tabs of a list that is whole are the same rows, filtered on the screen */
+
+// How long a whole list is used after it was loaded, or after the last look for new logs of its own
+// search found none. A tab filtered out of it asks for its new logs right away, so this is only how
+// old the rows on the screen can be while that answer is on its way.
+export const WHOLE_FRESH_MS = 2 * MINUTE;
+
+// A list that is everything Live has for its search text: all types, no request filter, loaded to its end.
+export function isWholeList(filters, list) {
+  return !!filters && !!list && filters.type === 'all' && !hasAccessOnlyFilter(filters) && !!list.done && !list.error &&
+    !list.capped && !list.limit && !list.busy && !(list.gaps || []).length;
+}
+
+// The search a whole list answers: the look for new logs of this search says whether it is still whole.
+export function isWholeSearch(whole, filters) {
+  return !!whole && !!filters && filters.type === 'all' && !hasAccessOnlyFilter(filters) && (filters.q || '').trim() === whole.q;
+}
+
+// The rows of a type tab out of a whole list (whole: { q, rows, at }), or null when they have to be
+// asked: another search text, a request filter (the server applies those), or a list seen too long ago.
+export function rowsOfType(whole, filters, now) {
+  if (!whole || !filters || (filters.q || '').trim() !== whole.q || hasAccessOnlyFilter(filters) || !(now - whole.at <= WHOLE_FRESH_MS)) {
+    return null;
+  }
+  return !filters.type || filters.type === 'all' ? whole.rows : whole.rows.filter(r => r.type === filters.type);
+}
+
+/* What a page of Logs showed, kept in memory while the dashboard is open: coming back to the page
+   shows it at once, and the page loads the news behind it. */
+
+export const KEEP_MS = 10 * MINUTE;
+export const KEEP_ROWS = 500;
+const KEEP_PAGES = 20;
+const keptPages = new Map();
+
+// state: { filters, rows, window, summary, coverage }.
+export function keepPage(app, view, state, now) {
+  if (!app || !app.slug || !view || !state || !state.filters) {
+    return;
+  }
+  const key = app.slug + '|' + view;
+  keptPages.delete(key);
+  keptPages.set(key, {
+    at: isTime(now) ? now : Date.now(),
+    filters: Object.assign({}, state.filters),
+    rows: (state.rows || []).slice(0, KEEP_ROWS),
+    window: state.window || null,
+    summary: state.summary || null,
+    coverage: state.coverage || null,
+  });
+  while (keptPages.size > KEEP_PAGES) {
+    keptPages.delete(keptPages.keys().next().value);
+  }
+}
+
+// What was kept for the page, while it is recent; null otherwise.
+export function keptPage(app, view, now) {
+  const key = app && app.slug && view ? app.slug + '|' + view : null;
+  const kept = key ? keptPages.get(key) : null;
+  if (!kept) {
+    return null;
+  }
+  if (!(now - kept.at <= KEEP_MS)) {
+    keptPages.delete(key);
+    return null;
+  }
+  return kept;
 }
 
 // The periods a page offers without a lock: Live has no plan limit, so the ones it does not reach are left out.
@@ -587,7 +665,21 @@ export function rowText(row) {
 /* New logs while the screen is open */
 
 export const FRESH_POLL_MS = 15000;
+export const FRESH_RETRY_MS = 2 * FRESH_POLL_MS;
 export const FRESH_IDLE_MS = 10 * MINUTE;
+
+// How long to wait before asking for new logs again: what the server says (longer when the log
+// database is slow or many screens are asking), within limits; the usual interval when it says nothing.
+export function freshDelay(answer) {
+  const next = answer ? Number(answer.next) : NaN;
+  return next >= 5000 && next <= 10 * MINUTE ? next : FRESH_POLL_MS;
+}
+
+// How long ago the server read what it answered with (it remembers a reading for a few seconds).
+export function freshAge(answer) {
+  const age = answer ? Number(answer.now) - Number(answer.readAt) : NaN;
+  return age > 0 && age <= MINUTE ? age : 0;
+}
 
 // The time after which a log is new: the newest one on the screen, or shortly before the list was loaded.
 export function freshSince(rows, loadedAt) {
@@ -636,8 +728,8 @@ export function preparingDays(summaryData) {
   return days.filter(d => d && d.source === 'preparing').map(d => d.day);
 }
 
-// What to say about days that are not in the list.
-export function gapMessage(gaps) {
+// What to say about days that are not in the list. In Live a failure is of a type of log, not of a day.
+export function gapMessage(gaps, view) {
   const list = gaps || [];
   const preparing = list.filter(g => g.state === 'preparing').map(g => g.day);
   const failed = list.filter(g => g.state === 'failed');
@@ -646,7 +738,9 @@ export function gapMessage(gaps) {
     out.push({ kind: 'preparing', days: preparing, text: 'Preparing the access logs of ' + preparing.join(', ') + '. This takes a few minutes for busy days; this page updates by itself.' });
   }
   if (failed.some(g => g.source === 'recent')) {
-    out.push({ kind: 'failed', text: 'The most recent logs could not be loaded right now. Older logs are shown; try again in a moment.' });
+    out.push({ kind: 'failed', text: view === 'live'
+      ? 'Some of the logs could not be loaded right now, so this list may be incomplete. Refresh in a moment.'
+      : 'The most recent logs could not be loaded right now. Older logs are shown; try again in a moment.' });
   }
   const failedDays = failed.filter(g => g.source !== 'recent').map(g => g.day);
   if (failedDays.length) {

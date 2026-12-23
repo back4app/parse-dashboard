@@ -195,6 +195,11 @@ describe('gapMessage', () => {
     expect(out.map(o => o.kind)).toEqual(['preparing', 'failed', 'failed']);
     expect(out[0].days).toEqual(['2026-12-17']);
     expect(out[2].text).toContain('2026-12-10');
+    // In Live a failure is of a type of log, not of the most recent days.
+    const failedNow = [{ day: '2026-12-19', state: 'failed', source: 'recent' }];
+    expect(logsV2.gapMessage(failedNow)[0].text).toBe('The most recent logs could not be loaded right now. Older logs are shown; try again in a moment.');
+    expect(logsV2.gapMessage(failedNow, 'history')[0].text).toBe('The most recent logs could not be loaded right now. Older logs are shown; try again in a moment.');
+    expect(logsV2.gapMessage(failedNow, 'live')).toEqual([{ kind: 'failed', text: 'Some of the logs could not be loaded right now, so this list may be incomplete. Refresh in a moment.' }]);
   });
 });
 
@@ -393,10 +398,104 @@ describe('the three pages: Live, History and Exports', () => {
     expect(logsV2.defaultFilters('history')).toEqual(Object.assign({}, logsV2.DEFAULT_FILTERS, { period: '3d' }));
     expect(logsV2.defaultFilters('live')).not.toBe(logsV2.DEFAULT_FILTERS);
     expect(logsV2.isPeriodAllowed(logsV2.defaultFilters('history').period, 7)).toBe(true);
-    expect(logsV2.viewParams('live', { from: 1, to: 2 })).toEqual({ from: 1, to: 2, view: 'live' });
+    // Live never sends a window: the server sets it, so every screen of the app asks the same question.
+    const asked = { from: 1, to: 2, type: 'access', q: 'x' };
+    expect(logsV2.viewParams('live', asked)).toEqual({ type: 'access', q: 'x', view: 'live' });
+    expect(asked).toEqual({ from: 1, to: 2, type: 'access', q: 'x' });
+    expect(logsV2.viewParams('history', { from: 1, to: 2 })).toEqual({ from: 1, to: 2, view: 'history' });
     expect(logsV2.viewParams(undefined, { from: 1 })).toEqual({ from: 1 });
     expect(Object.keys(logsV2.VIEWS)).toEqual(['live', 'history', 'exports']);
     expect(logsV2.VIEWS.history).toEqual({ id: 'history', label: 'History', path: 'logs/history' });
+  });
+
+  it('Live: the other type tabs of a whole list are filtered on the screen, while the list was seen complete a moment ago', () => {
+    const rows = [{ type: 'error', t: 5, message: 'e' }, { type: 'access', t: 4, route: '/a' }, { type: 'system', t: 3, message: 's' }, { type: 'access', t: 2, route: '/b' }];
+    const all = logsV2.defaultFilters('live');
+    const settled = { loading: false, rows, done: true, error: null, capped: false, limit: null, busy: false, gaps: [] };
+    expect(logsV2.isWholeList(all, settled)).toBe(true);
+    // Not whole: another tab, a request filter, more pages, a list cut short or missing something.
+    expect(logsV2.isWholeList(Object.assign({}, all, { type: 'access' }), settled)).toBe(false);
+    expect(logsV2.isWholeList(Object.assign({}, all, { status: 'errors' }), settled)).toBe(false);
+    expect(logsV2.isWholeList(Object.assign({}, all, { method: 'GET' }), settled)).toBe(false);
+    expect(logsV2.isWholeList(Object.assign({}, all, { slowerThan: '500' }), settled)).toBe(false);
+    [{ done: false }, { error: 'x' }, { capped: true }, { limit: { rows: 1 } }, { busy: true }, { gaps: [{ day: '2026-12-19', state: 'failed', source: 'recent' }] }]
+      .forEach(over => expect(logsV2.isWholeList(all, Object.assign({}, settled, over))).toBe(false));
+    expect(logsV2.isWholeList(all, null)).toBe(false);
+    // A search text is part of the whole list: the server applied it to every type.
+    expect(logsV2.isWholeList(Object.assign({}, all, { q: 'boom' }), settled)).toBe(true);
+
+    const whole = { q: '', rows, at: NOW };
+    const tab = (type, over) => Object.assign({}, all, { type }, over);
+    expect(logsV2.rowsOfType(whole, tab('access'), NOW + 1000)).toEqual([rows[1], rows[3]]);
+    expect(logsV2.rowsOfType(whole, tab('error'), NOW + 1000)).toEqual([rows[0]]);
+    expect(logsV2.rowsOfType(whole, tab('info'), NOW + 1000)).toEqual([]);
+    expect(logsV2.rowsOfType(whole, tab('all'), NOW + 1000)).toBe(rows);
+    expect(logsV2.rowsOfType(whole, tab('access', { q: '  ' }), NOW + 1000)).toEqual([rows[1], rows[3]]);
+    // Asked from the server: another text, a request filter where it applies, a list seen too long ago, no list.
+    expect(logsV2.rowsOfType(whole, tab('access', { q: 'x' }), NOW + 1000)).toBe(null);
+    expect(logsV2.rowsOfType(whole, tab('access', { status: '5xx' }), NOW + 1000)).toBe(null);
+    expect(logsV2.rowsOfType(whole, tab('all', { method: 'POST' }), NOW + 1000)).toBe(null);
+    expect(logsV2.rowsOfType(whole, tab('access'), NOW + logsV2.WHOLE_FRESH_MS + 1)).toBe(null);
+    expect(logsV2.rowsOfType(whole, tab('access'), NOW + logsV2.WHOLE_FRESH_MS)).toEqual([rows[1], rows[3]]);
+    expect(logsV2.rowsOfType(null, tab('access'), NOW)).toBe(null);
+    expect(logsV2.rowsOfType({ q: '', rows }, tab('access'), NOW)).toBe(null);
+    // A request filter left set does not apply in Info, Error and System: those tabs are still filtered here.
+    expect(logsV2.rowsOfType(whole, tab('error', { status: '5xx' }), NOW + 1000)).toEqual([rows[0]]);
+    // The look for new logs of the search of the whole list is the one that says it is still whole.
+    expect(logsV2.isWholeSearch(whole, all)).toBe(true);
+    expect(logsV2.isWholeSearch(whole, tab('access'))).toBe(false);
+    expect(logsV2.isWholeSearch(whole, tab('all', { q: 'x' }))).toBe(false);
+    expect(logsV2.isWholeSearch(whole, tab('all', { status: 'errors' }))).toBe(false);
+    expect(logsV2.isWholeSearch(null, all)).toBe(false);
+  });
+
+  it('coming back to a page: what it showed is kept for a while, per app and page, within a limit', () => {
+    const app = { slug: 'app-keep' };
+    const many = [];
+    for (let i = 0; i < logsV2.KEEP_ROWS + 50; i++) {
+      many.push({ type: 'access', t: 1000 - i, route: '/r' + i });
+    }
+    const filters = Object.assign({}, logsV2.defaultFilters('live'), { type: 'error', q: 'boom' });
+    expect(logsV2.keptPage(app, 'live', NOW)).toBe(null);
+    logsV2.keepPage(app, 'live', { filters, rows: many, window: { from: 1, to: 2 }, summary: null, coverage: null }, NOW);
+    const kept = logsV2.keptPage(app, 'live', NOW + 60000);
+    expect(kept.filters).toEqual(filters);
+    expect(kept.filters).not.toBe(filters);
+    expect(kept.rows.length).toBe(logsV2.KEEP_ROWS);
+    expect(kept.rows[0]).toBe(many[0]);
+    expect(kept.window).toEqual({ from: 1, to: 2 });
+    // Another page of the same app, and the same page of another app, have nothing of it.
+    expect(logsV2.keptPage(app, 'history', NOW)).toBe(null);
+    expect(logsV2.keptPage({ slug: 'other-app' }, 'live', NOW)).toBe(null);
+    logsV2.keepPage(app, 'history', { filters: logsV2.defaultFilters('history'), rows: [], summary: { summary: { total: 3 } }, coverage: { newestDay: '2026-12-18' } }, NOW);
+    expect(logsV2.keptPage(app, 'history', NOW + 1).summary).toEqual({ summary: { total: 3 } });
+    expect(logsV2.keptPage(app, 'history', NOW + 1).coverage).toEqual({ newestDay: '2026-12-18' });
+    expect(logsV2.keptPage(app, 'live', NOW + 1).filters.type).toBe('error');
+    // Too old: gone, and it stays gone.
+    expect(logsV2.keptPage(app, 'live', NOW + logsV2.KEEP_MS + 1)).toBe(null);
+    expect(logsV2.keptPage(app, 'live', NOW + 1)).toBe(null);
+    // Nothing is kept without an app, a page or filters; and only the most recent pages stay.
+    logsV2.keepPage(null, 'live', { filters }, NOW);
+    logsV2.keepPage(app, '', { filters }, NOW);
+    logsV2.keepPage(app, 'live', { rows: many }, NOW);
+    expect(logsV2.keptPage(app, 'live', NOW)).toBe(null);
+    for (let i = 0; i < 25; i++) {
+      logsV2.keepPage({ slug: 'app-' + i }, 'live', { filters, rows: [] }, NOW);
+    }
+    expect(logsV2.keptPage({ slug: 'app-0' }, 'live', NOW)).toBe(null);
+    expect(logsV2.keptPage({ slug: 'app-24' }, 'live', NOW)).not.toBe(null);
+  });
+
+  it('new logs are asked for when the server says, within limits, and a remembered answer is as old as its reading', () => {
+    expect(logsV2.freshDelay({ next: 15000 })).toBe(15000);
+    expect(logsV2.freshDelay({ next: 60000 })).toBe(60000);
+    expect(logsV2.freshDelay({ next: '30000' })).toBe(30000);
+    [undefined, null, {}, { next: 0 }, { next: 100 }, { next: -5 }, { next: 'soon' }, { next: 3600000 }, { next: {} }]
+      .forEach(answer => expect(logsV2.freshDelay(answer)).toBe(logsV2.FRESH_POLL_MS));
+    expect(logsV2.FRESH_RETRY_MS).toBe(2 * logsV2.FRESH_POLL_MS);
+    expect(logsV2.freshAge({ now: 10000, readAt: 4000 })).toBe(6000);
+    expect(logsV2.freshAge({ now: 10000, readAt: 10000 })).toBe(0);
+    [undefined, {}, { now: 5, readAt: 10 }, { now: 1e9, readAt: 1 }, { now: 'x', readAt: 1 }].forEach(answer => expect(logsV2.freshAge(answer)).toBe(0));
   });
 
   it('Live offers only the periods it reaches, with no lock', () => {
