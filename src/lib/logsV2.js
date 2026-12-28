@@ -664,7 +664,7 @@ export function rowText(row) {
 
 /* New logs while the screen is open */
 
-export const FRESH_POLL_MS = 15000;
+export const FRESH_POLL_MS = 60000;
 export const FRESH_RETRY_MS = 2 * FRESH_POLL_MS;
 export const FRESH_IDLE_MS = 10 * MINUTE;
 
