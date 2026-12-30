@@ -125,7 +125,27 @@ const NEXT_PLAN_AS_A_WHOLE = {
 };
 
 // Gates that sell more than one plan: the caller names the plan, GATE_OFFERS is the default.
+// Logs explorer: the plan is how far back the logs go, so each plan sells its own number of days.
+const LOGS_RETENTION_OFFERS = {
+  MVP: {
+    plan: 'MVP',
+    headline: 'Debug with a week of logs',
+    subline: 'MVP has the history of your logs: the last 7 days, to search and to export.',
+  },
+  'Pay As You Go': {
+    plan: 'Pay As You Go',
+    headline: 'Look two weeks back in your logs',
+    subline: 'MVP shows 7 days of logs; Pay As You Go shows 14 days.',
+  },
+  Dedicated: {
+    plan: 'Dedicated',
+    headline: 'Look four weeks back in your logs',
+    subline: 'Pay As You Go shows 14 days of logs; Dedicated shows 28 days.',
+  },
+};
+
 const OFFERS_BY_PLAN = {
+  [UpgradeGate.LOGS_RETENTION]: LOGS_RETENTION_OFFERS,
   [UpgradeGate.USAGE_LIMIT]: USAGE_LIMIT_OFFERS,
   [UpgradeGate.OVERVIEW_PLAN_CARD]: NEXT_PLAN_AS_A_WHOLE,
 };

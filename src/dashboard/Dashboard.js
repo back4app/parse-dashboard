@@ -30,6 +30,7 @@ import InfoLogs from './Data/Logs/InfoLogs.react';
 import ErrorLogs from './Data/Logs/ErrorLogs.react';
 import AccessLogs from './Data/Logs/AccessLogs.react';
 import SystemLogs from './Data/Logs/SystemLogs.react';
+import LogsExplorer from './Data/Logs/LogsExplorer.react';
 import B4aAdminPage from './B4aAdminPage/B4aAdminPage.react';
 import B4aWebDeployment from './B4aWebDeployment/B4aWebDeployment.react';
 import { AsyncStatus } from 'lib/Constants';
@@ -381,7 +382,11 @@ class Dashboard extends React.Component {
       <Route>
         <Route path="info" element={<InfoLogs />} />
         <Route path="error" element={<ErrorLogs />} />
-        <Route index element={<Navigate replace to="system" />} />
+        {/* With the new logs on for the app, /logs opens Live; otherwise it goes to System, as before. */}
+        <Route index element={<LogsExplorer key="index" />} />
+        <Route path="live" element={<LogsExplorer key="live" view="live" />} />
+        <Route path="history" element={<LogsExplorer key="history" view="history" />} />
+        <Route path="exports" element={<LogsExplorer key="exports" view="exports" />} />
         <Route path="system" element={<SystemLogs />} />
         <Route path="access" element={<AccessLogs /> } />
       </Route>
