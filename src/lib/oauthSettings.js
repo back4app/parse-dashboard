@@ -10,6 +10,10 @@ function normalizeValue(val) {
   return val === '' || val === undefined ? null : val;
 }
 
+function isEmpty(val) {
+  return val === null || val === '' || (Array.isArray(val) && val.length === 0);
+}
+
 // Apple client_id is stored as an array of Bundle IDs. Older apps may still
 // have a single string saved, so normalize it to an array.
 export function toAppleClientIds(clientId) {
@@ -39,24 +43,25 @@ export function normalizeOauth(oauth) {
 }
 
 // Disabled providers are sent with `enabled: false` and their settings, so that
-// turning a provider off does not erase its configuration.
+// turning a provider off does not erase its configuration. Fields this screen
+// does not edit (e.g. `clientId`, `appSecret`) are sent back unchanged.
 export function buildOauthPayload(oauth) {
   const payload = {};
   for (const [provider, config] of Object.entries(oauth || {})) {
     if (!config) {
       continue;
     }
-    const enabled = config.enabled !== false;
-    const settings = {};
+    const { enabled: enabledFlag, ...settings } = config;
+    const enabled = enabledFlag !== false;
     for (const field of PROVIDER_FIELDS[provider] || []) {
-      settings[field] = normalizeValue(config[field]);
+      settings[field] = normalizeValue(settings[field]);
     }
     if (provider === 'apple') {
       const ids = toAppleClientIds(settings.client_id);
       settings.client_id = ids.length ? ids : null;
     }
     // Turned on and off again without being filled in: nothing to keep.
-    if (!enabled && Object.values(settings).every(value => value === null)) {
+    if (!enabled && Object.values(settings).every(isEmpty)) {
       continue;
     }
     payload[provider] = { enabled, ...settings };

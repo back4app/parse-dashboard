@@ -15,8 +15,30 @@ describe('oauthSettings', () => {
       .toEqual({ google: { enabled: false, ...google } });
   });
 
+  it.each([
+    ['apple', { client_id: ['com.app'] }],
+    ['google', { client_id: 'abc' }],
+    ['facebook', { appIds: ['1'] }],
+    ['twitter', { consumer_key: 'k', consumer_secret: 's' }],
+    ['vkontakte', { appIds: '1', appSecret: 's' }],
+  ])('only changes enabled when %s is turned off', (provider, settings) => {
+    const loaded = normalizeOauth({ [provider]: settings });
+    loaded[provider].enabled = false;
+    expect(buildOauthPayload(loaded)).toEqual({ [provider]: { enabled: false, ...settings } });
+  });
+
+  it.each([
+    ['apple', { clientId: 'com.app' }],
+    ['google', { clientId: 'abc' }],
+    ['facebook', { appIds: ['1'], appSecret: 's' }],
+  ])('keeps %s fields that the screen does not edit', (provider, settings) => {
+    const loaded = normalizeOauth({ [provider]: settings });
+    loaded[provider].enabled = false;
+    expect(buildOauthPayload(loaded)[provider]).toMatchObject({ enabled: false, ...settings });
+  });
+
   it('omits disabled providers that were never filled in', () => {
-    expect(buildOauthPayload({ google: { enabled: false }, apple: { enabled: false, client_id: [] } })).toEqual({});
+    expect(buildOauthPayload({ google: { enabled: false }, apple: { enabled: false, client_id: [] }, facebook: { enabled: false, appIds: [] } })).toEqual({});
   });
 
   it('only treats an explicit false as disabled when loading', () => {
