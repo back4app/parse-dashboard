@@ -9,6 +9,7 @@ import layoutStyles from '../CustomParseOptions/CustomParseOptions.scss';
 import fbStyles from './SocialAuth.scss';
 import EmptyGhostState from 'components/EmptyGhostState/EmptyGhostState.react';
 import { amplitudeLogEvent } from 'lib/amplitudeEvents';
+import { buildOauthPayload, normalizeOauth, toAppleClientIds } from 'lib/oauthSettings';
 
 import Label from 'components/Label/Label.react';
 import Field from 'components/Field/Field.react';
@@ -25,56 +26,6 @@ function arraysEqual(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b)) {return false;}
   if (a.length !== b.length) {return false;}
   return a.every((v, i) => v === b[i]);
-}
-
-const PROVIDER_FIELDS = {
-  apple: ['client_id'],
-  google: ['client_id'],
-  facebook: ['appIds'],
-  twitter: ['consumer_key', 'consumer_secret'],
-  vkontakte: ['appIds', 'appSecret'],
-};
-
-function normalizeValue(val) {
-  if (val === '' || val === undefined || val === null) {
-    return null;
-  }
-  if (Array.isArray(val)) {
-    return val;
-  }
-  return val;
-}
-
-// Apple client_id is stored as an array of Bundle IDs. Older apps may still
-// have a single string saved, so normalize it to an array.
-function toAppleClientIds(clientId) {
-  if (Array.isArray(clientId)) {
-    return clientId;
-  }
-  if (typeof clientId === 'string' && clientId.trim() !== '') {
-    return [clientId.trim()];
-  }
-  return [];
-}
-
-function buildOauthPayload(oauth) {
-  const payload = {};
-  for (const [provider, config] of Object.entries(oauth || {})) {
-    if (!config || config.enabled === false) {
-      continue;
-    }
-    const fields = PROVIDER_FIELDS[provider] || [];
-    const rest = {};
-    for (const field of fields) {
-      rest[field] = normalizeValue(config[field]);
-    }
-    if (provider === 'apple') {
-      const ids = toAppleClientIds(rest.client_id);
-      rest.client_id = ids.length ? ids : null;
-    }
-    payload[provider] = rest;
-  }
-  return payload;
 }
 
 function renderOauthFooterChanges(changes, initialFields) {
@@ -298,25 +249,9 @@ class SocialAuth extends DashboardView {
   async loadData() {
     try {
       const result = await this.context.getOauth();
-      const oauth = (result && result.oauth) || {};
-      if (oauth.apple) {
-        oauth.apple.enabled = true;
-        oauth.apple.client_id = toAppleClientIds(oauth.apple.client_id);
-      }
-      if (oauth.google) {
-        oauth.google.enabled = true;
-      }
-      if (oauth.facebook) {
-        oauth.facebook.enabled = true;
-      }
-      if (oauth.twitter) {
-        oauth.twitter.enabled = true;
-      }
-      if (oauth.vkontakte) {
-        oauth.vkontakte.enabled = true;
-      }
+      const oauth = normalizeOauth(result && result.oauth);
       this.setState({
-        initialFields: { oauth: JSON.parse(JSON.stringify(oauth)) },
+        initialFields: { oauth },
       });
     } catch (e) {
       const errText =
@@ -849,10 +784,10 @@ class SocialAuth extends DashboardView {
               const currOauth = fields.oauth || {};
               const prevPayload = buildOauthPayload(prevOauth);
               const currPayload = buildOauthPayload(currOauth);
-              if (currPayload.facebook && JSON.stringify(currPayload.facebook) !== JSON.stringify(prevPayload.facebook)) {
+              if (currPayload.facebook?.enabled && JSON.stringify(currPayload.facebook) !== JSON.stringify(prevPayload.facebook)) {
                 amplitudeLogEvent('facebook login configured');
               }
-              if (currPayload.twitter && JSON.stringify(currPayload.twitter) !== JSON.stringify(prevPayload.twitter)) {
+              if (currPayload.twitter?.enabled && JSON.stringify(currPayload.twitter) !== JSON.stringify(prevPayload.twitter)) {
                 amplitudeLogEvent('twitter login configured');
               }
               this.loadData();
